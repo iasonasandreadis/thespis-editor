@@ -37,8 +37,9 @@
    into `output/`: Thespis shows every file that lands there as a version and measures it once.
 4. Check cuts, words, fonts, colours, audio, layout and playback yourself before showing anything. Say what was
    measured and what wasn't checked. Run `sfe.py qa` on every version first: **dead space and flashes must both
-   pass.** Dead space lists every gap between words (also in `dead-space.txt`): cut each to the word edges and render
-   again. Flashes lists any shot of one or two frames (the talking head between two B-roll clips or pictures): fix
+   pass.** Dead space lists every gap at a cut between takes and every long pause inside a take (also in
+   `dead-space.txt`): cut a gap between takes to the word edges, shorten a long pause in a take to about 0.12 s (the
+   short natural pauses inside a sentence stay: it has to sound like a conversation), and render again. Flashes lists any shot of one or two frames (the talking head between two B-roll clips or pictures): fix
    that switch and render again. A version that fails either is never shown; if a gap can't go without cutting into
    a word, say which one and why.
 5. Keep `status.md` in the video's folder current (decisions, versions, what's left), so a new chat can carry on.

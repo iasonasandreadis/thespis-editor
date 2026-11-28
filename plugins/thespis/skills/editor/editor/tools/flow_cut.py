@@ -20,17 +20,23 @@ than ~0.18 / ~0.26 s are shortened; 008 v4 used 0.15 / 0.22 before the fricative
 Cuts never come closer than 40 ms to the point where a word's decay/onset passes 8 dB below the quiet threshold.
 Lite also reads a 3.5 kHz high-pass envelope: hiss more than 17 dB over that band's floor is speech (a fricative), not
 pause (17 dB: room tone sits 0-6 dB over the floor, fricatives 18-30 dB). Without it, 008 v4 cut the soft "s" of "studying" (-41..-50 dB broadband) and it sounded like "thudding".
---preset tight (2026-11-10): scripted videos, zero dead space (cap and joins 0.03 s, no 40 ms decay guard) with the same
-high-band fricative/release guards and edge repair as lite; use it instead of `sfe.py tighten`, which reads only the
-broadband envelope.
+--preset tight (2026-11-10): zero dead space everywhere (cap and joins 0.03 s, no 40 ms decay guard) with the same
+high-band fricative/release guards and edge repair as lite. Too much for talking (Jay, 2026-11-28: it chops the flow).
+--preset natural (Jay, 2026-11-28, the default for talking heads): "if I'm doing different takes, you have to remove all
+the dead space between them; if I'm talking in a phrase and having a flow… keep it, a couple of milliseconds, don't
+overdo it. It has to sound like a conversation." Joins between takes (another source, a jump, or speech removed in
+between) are cut like tight (0.03 s); inside one take the flow stays: pauses up to cap + MIN_SAVE (0.18 s) exactly as
+spoken, longer ones shortened to 0.12 s (never removed), breaths out whole. Those in-take pauses are marked
+`pause_ok`, so the joins and dead space QA hold only real joins to zero.
+A timeline cut before (by `sfe.py tighten` or this tool) is cut again from its line-level segments (history).
 After it: captions, overlays remapped, render, QA.
 
-  python3 editor/tools/flow_cut.py videos/NNN/edit/timeline.json [--preset lite|tight] [--cap 0.25] [--join 0.20] [--dry]
+  python3 editor/tools/flow_cut.py videos/NNN/edit/timeline.json [--preset natural|lite|tight] [--cap 0.25] [--join 0.20] [--dry]
 """
 import argparse, array, hashlib, json, math, os, re, subprocess, sys
 
 ap = argparse.ArgumentParser()
-ap.add_argument("timeline"); ap.add_argument("--preset", choices=["flow", "lite", "tight"], default="flow")
+ap.add_argument("timeline"); ap.add_argument("--preset", choices=["flow", "lite", "tight", "natural"], default="flow")
 ap.add_argument("--cap", type=float); ap.add_argument("--sentence-cap", type=float); ap.add_argument("--join", type=float)
 ap.add_argument("--min-save", type=float); ap.add_argument("--dry", action="store_true")
 ap.add_argument("--hiss-db", type=float, help="absolute high-band hiss threshold instead of high floor + 17; 013 (2026-11-12): -60 "
@@ -44,7 +50,11 @@ P = {"flow": dict(cap=0.25, scap=0.25, join=0.20, min_save=0.12, trim=False, gua
      "lite": dict(cap=0.12, scap=0.20, join=0.12, min_save=0.06, trim=True, guard=True, hf=True),
      # tight (2026-11-10, videos 010/011): SCRIPTED zero dead space like sfe.py tighten (~15 ms kept each side of a cut,
      # pauses over ~90 ms removed) but with lite's high-band guards, so a soft s/f/th or a t/k release is never cut off
-     "tight": dict(cap=0.03, scap=0.03, join=0.03, min_save=0.06, trim=True, guard=False, hf=True)}[a.preset]
+     "tight": dict(cap=0.03, scap=0.03, join=0.03, min_save=0.06, trim=True, guard=False, hf=True),
+     # natural (2026-11-28): tight at the joins between takes, the creator's own rhythm inside a take
+     "natural": dict(cap=0.12, scap=0.12, join=0.03, min_save=0.06, trim=True, guard=False, hf=True)}[a.preset]
+NAT = a.preset == "natural"
+EDGES = a.preset in ("tight", "natural")  # tight's word-edge handling (quiet = floor + 14, sound attached to the cut)
 HF = P["hf"]
 CAP = a.cap if a.cap is not None else P["cap"]
 SCAP = a.sentence_cap if a.sentence_cap is not None else (CAP if a.cap is not None and a.preset == "flow" else P["scap"])
@@ -53,7 +63,7 @@ MIN_SAVE = a.min_save if a.min_save is not None else P["min_save"]
 TRIM, GUARD = P["trim"], P["guard"]
 from kitpaths import FFMPEG as FF
 tl = json.load(open(a.timeline))
-tight = [h for h in tl.get("history", []) if "tighten" in h]
+tight = [h for h in tl.get("history", []) if ("tighten" in h or "flow" in h) and h.get("segments_before")]
 base = tight[0]["segments_before"] if tight else tl["segments"]
 work = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(a.timeline))), "work")
 env, thr, sthr, hiss = {}, {}, {}, {}
@@ -69,7 +79,7 @@ for k, src in tl["sources"].items():
         if os.path.isdir(work):
             json.dump(e, open(cp, "w"))
     env[k] = e; floor = sorted(e)[len(e) // 20]; thr[k] = sthr[k] = max(floor + 14, -40.0)
-    if a.preset == "tight":  # like sfe.py tighten: quiet = floor + 14 dB, so a word's decay down to there is kept
+    if EDGES:  # like sfe.py tighten: quiet = floor + 14 dB, so a word's decay down to there is kept
         thr[k] = floor + 14  # (sthr, the level a release/click must reach to count as sound, stays as in lite)
     if a.quiet_db is not None:  # very quiet recordings (012: floor -69 dB): breaths at -46..-55 dB are not speech
         thr[k] = a.quiet_db
@@ -156,6 +166,7 @@ for s in base:
 out, cut, cut_s = [], 0, 0.0
 for s in segs:
     k = s["src"]; e = env[k]; i0, i1 = int(s["in"] * 100), int(s["out"] * 100); cur = s["in"]; i = i0 + 1
+    ok = s.get("pause_ok", False)  # natural: the piece after a shortened in-take pause keeps that pause
     while i < i1:
         if e[i] < pthr(k):
             j = i
@@ -204,11 +215,12 @@ for s in segs:
                             te = te2
                     t_end, t_next = te, tn
                 if t_next - t_end >= MIN_SAVE:
-                    out.append({**s, "in": round(cur, 3), "out": round(t_end, 3)}); cur = t_next; cut += 1; cut_s += t_next - t_end
+                    out.append({**s, "in": round(cur, 3), "out": round(t_end, 3), **({"pause_ok": ok} if NAT else {})})
+                    cur = t_next; cut += 1; cut_s += t_next - t_end; ok = ok or NAT
             i = j
         else:
             i += 1
-    out.append({**s, "in": round(cur, 3), "out": s["out"]})
+    out.append({**s, "in": round(cur, 3), "out": s["out"], **({"pause_ok": ok} if NAT else {})})
 # 3) pad (and in lite, trim) edit-point joins with neighbouring room tone
 def last_loud(k, t0, t1):  # end of the last speech frame (lite: plus the hiss attached to that word)
     e = env[k]; i = int(t1 * 100) - 1
@@ -230,9 +242,17 @@ for n in range(len(out) - 1):
     A, B = out[n], out[n + 1]
     la, fb = last_loud(A["src"], A["in"], A["out"]), first_loud(B["src"], B["in"], B["out"])
     ta, tb = A["out"] - la, fb - B["in"]; q = ta + tb
+    # natural: a join is in the flow when it's the same take with only quiet removed (a pause step 2 shortened, or
+    # lines said in one go): it keeps the cap and its pause_ok; any other join is between takes and goes to JOIN
+    flow = NAT and A["src"] == B["src"] and 0 <= B["in"] - A["out"] <= 3.0 and quiet(A["src"], A["out"], B["in"])
+    if flow:
+        B["pause_ok"] = True
+    elif NAT:
+        B["pause_ok"] = False
     if TRIM:
-        c = cap_at(A["src"], la)
-        if q - c >= MIN_SAVE:
+        c = cap_at(A["src"], la) if (flow or not NAT) else JOIN
+        save = 0.02 if NAT and not flow else MIN_SAVE  # natural: every join between takes goes to JOIN
+        if q - c >= save:
             # guard: decay of A / onset of B must reach thr - 8 dB, plus 40 ms
             ka, kb = A["src"], B["src"]; d = int(la * 100)
             while d < int(A["out"] * 100) and not deep(ka, d):
@@ -244,7 +264,7 @@ for n in range(len(out) - 1):
             min_b = min(tb, max(0.0, fb - (o / 100 - 0.04))) if GUARD else 0.0
             keep_a = min(ta, max(c / 2, c - tb, min_a)); keep_b = min(tb, max(c - keep_a, min_b))
             keep_a = min(ta, max(keep_a, c - keep_b))
-            if (ta - keep_a) + (tb - keep_b) >= MIN_SAVE:
+            if (ta - keep_a) + (tb - keep_b) >= save:
                 A["out"] = round(la + keep_a, 3); B["in"] = round(fb - keep_b, 3); trimmed += 1; trim_s += (ta - keep_a) + (tb - keep_b)
             continue
     need = JOIN - q
@@ -278,14 +298,14 @@ if HF:
         ka, kb = A["src"], B["src"]
         ia = int(round(A["out"] * 100)); lim = int(round(B["in"] * 100)) if same else ia + 8
         hits = [x for x in range(ia, min(ia + 15, lim)) if snd(ka, x)]
-        if a.preset == "tight":  # quiet recordings: only sound attached to the cut (starts <= 30 ms after it, no gap > 20 ms)
+        if EDGES:  # quiet recordings: only sound attached to the cut (starts <= 30 ms after it, no gap > 20 ms)
             hits = attached(hits, ia, +1, 10)
         if hits and all(not snd(ka, y) for y in range(max(hits) + 1, max(hits) + 4)) \
                 and all(env[ka][y] < sthr[ka] for y in range(ia, max(hits) + 1)):  # a release/hiss, never a removed word
             A["out"] = round(min((max(hits) + 1) / 100 + 0.02, (lim / 100) if same else 9e9), 3); repaired += 1
         ib = int(round(B["in"] * 100)); lo = int(round(A["out"] * 100)) if same else ib - 8
         hits = [x for x in range(max(ib - 15, lo), ib) if snd(kb, x)]
-        if a.preset == "tight":
+        if EDGES:
             hits = attached(hits, ib - 1, -1, 3)
         if hits and all(not snd(kb, y) for y in range(min(hits) - 3, min(hits))) \
                 and all(env[kb][y] < sthr[kb] for y in range(min(hits), ib)):

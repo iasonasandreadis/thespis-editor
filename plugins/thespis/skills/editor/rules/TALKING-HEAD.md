@@ -19,30 +19,41 @@ The video's brief can override any visual or audio default here.
 - Check every kept take for background sounds (a ringtone or notification shows as stepped horizontal tones in a
   spectrogram) and switch to another take of that line.
 
-## No dead space
-The rule: **no dead space at all** between words, scripted or not: between lines and inside them, the creator's own
-pauses mid-sentence and after commas included ("11 days, | I've"). Every pause left reads as dead space and loses
-viewers.
+## No dead space, natural flow
+The rule (Jay, 2026-11-28): **no dead space between takes, and the creator's natural flow inside one.** It has to
+sound like a conversation. In his words: "if I'm doing different takes, you have to remove all the dead space between
+them. But if I'm talking in a phrase and having a flow, and maybe between some words I have some dead space but it's in
+the flow of the same phrase, you can keep the dead space but that's a couple of milliseconds, don't overdo it."
+- **Between takes** (every cut where another take starts, or where words, a false start or a long silence were taken
+  out): no dead space at all. The two words meet at their edges.
+- **Inside one take** (a phrase said in one go): keep the rhythm. Short pauses between words stay exactly as said (up
+  to about 0.18 s); a longer one (a hesitation, a pause to think) is shortened to about 0.12 s, never removed. Cutting
+  every little pause makes him sound chopped (the 032 lesson). Breaths go, whole (never half a breath). Proven viral
+  talking heads do the same: measured on three with 1.5M to 3.8M views (28 Nov, the same measure as Thespis), pauses
+  inside a take were mostly 0.08 s and nine in ten under about 0.2 s, with none left at the cuts.
 - **Cut exactly at the words**, never into them. Every cut sits at the word's real edge, read on both the broadband and
   the 3.5 kHz envelope: keep each word's whole onset, final fricative or release (s, sh, f, th, t, k) and decay. Keep
-  pauses that sit inside a word or before a stop consonant (b/d/g/p/t/k closures). Remove everything else between
-  words, breaths included (a breath goes out whole or stays whole, never half).
-- Too tight cuts swallow sounds ("followers" losing its s, "Okay" losing its O, "studying" heard as "thudding"); too
-  loose keeps 0.12–0.20 s pauses that still read as dead space. The sweet spot is the word edge.
+  pauses that sit inside a word or before a stop consonant (b/d/g/p/t/k closures). At a cut between takes, remove
+  everything else between the words, breaths and clicks included.
+- Too tight cuts swallow sounds ("followers" losing its s, "Okay" losing its O, "studying" heard as "thudding"); a cut
+  between takes left loose keeps 0.12–0.20 s that reads as dead space. The sweet spot is the word edge.
 - **Long vowel tails:** a sentence-final open vowel ("slow", "know") can trail off for 0.1–0.2 s at −30 to −55 dB.
   End the cut once the tail is about 25 dB under the word (about −40 dB), not at the room floor.
 - A short low click 30–80 ms before a line's first word (a lip smack, about −40 dB, no voice) goes too, after checking
   the word itself starts after it. Never drop a sound burst right before a line without checking it isn't the word's
   first sound.
-- **Recipe:** line-level timeline → `editor/tools/widen_edges.py` → `editor/tools/flow_cut.py --preset tight` →
+- **Recipe:** line-level timeline → `editor/tools/widen_edges.py` → `editor/tools/flow_cut.py --preset natural` →
   `editor/tools/release_fix.py` → check edges with `editor/tools/edge_audit.py`. Then word times from the kept pieces
-  (`editor/tools/piece_words.py`) and captions (`editor/tools/handcaps.py`).
+  (`editor/tools/piece_words.py`) and captions (`editor/tools/handcaps.py`). The natural preset cuts the joins between
+  takes like `tight` and keeps each take's own pauses (marked `pause_ok`, so the checks hold only the joins to zero). A
+  timeline cut too tight before is cut again from its lines (flow_cut reads them from the timeline's history).
 - **The last word of the video:** speech recognition invents final words on short fragments, so never trust it for the
   final out-point. Read the 20 ms envelope for 0.6 s after every out-point; a burst above about −45 dB is speech until
   proven otherwise. The video ends once the last word has decayed to the room floor plus 30–50 ms.
-- `sfe.py qa` measures every version the way Thespis does (the voice alone, silence = 25 dB under the voice, gaps from
-  0.06 s between any two words, inside a take too, not only at the cuts) and writes the gaps to `dead-space.txt` next
-  to the render. Fix every gap before showing the version. Thespis measures it again when it lands. Soft word sounds
+- `sfe.py qa` measures every version the way Thespis does (the voice alone, silence = 25 dB under the voice): at a
+  cut between takes every gap from 0.06 s counts, inside a take only a pause of 0.25 s or more (the cuts come from
+  `render_meta.json`: a piece marked `pause_ok` continues its take). It writes them to `dead-space.txt` next to the
+  render. Fix each the way it says before showing the version. Thespis measures it again when it lands. Soft word sounds
   (an f, h or t release, a glottal stop between words) belong to the words and stay.
 - Copying a one-take original with separate takes: don't recreate its pauses; keep only pauses the creator actually
   made inside a take where they help the line, and ask first.

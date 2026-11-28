@@ -5,7 +5,7 @@ rhythm, structure, and when text, pictures or other footage appear: how things l
 creator's preferences, and what the creator asks for always comes first.
 
 ## Every video
-- No dead space at all: cut every pause and breath between words, at the word edges. This beats any pause length below.
+- No dead space between takes: every cut between two takes sits at the word edges. Inside one take keep the natural flow: short pauses stay as said, a long one is shortened to about 0.12 s, breaths go. It has to sound like a conversation. This beats any pause length below.
 - The first frame has the first word: no logo, intro card or silent lead-in. The face (or the proof) and the first line start together.
 - Something changes on screen every few seconds: a cut, a picture popping in, a label changing, or a punch-in. How often depends on the kind (see its recipe); a talking head that never changes is where viewers leave.
 - A picture for the word it belongs to: when a line names a person, a thing, a study, a number or a place, show it as that word is said, small, beside or above the face, and take it away when the line moves on.

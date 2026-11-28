@@ -1332,6 +1332,33 @@ def check_audio_untouched(tl, segs, out_path, proxy=None, leveled=False):
 
 
 DEAD_MIN, DEAD_UNDER, DEAD_STEP = 0.06, 25, 0.02  # the same measure Thespis uses (the app's main/deadspace.js)
+# Inside one take the creator's own rhythm stays (Jay, 2026-11-28: "keep the dead space but that's a couple of
+# milliseconds, don't overdo it… it has to sound like a conversation"): only a pause this long counts there. At a cut
+# between takes every gap from DEAD_MIN counts.
+FLOW_MAX = 0.25
+
+
+def join_times(segs):
+    """Output times of the cuts between takes: every cut except one inside a take, where only a pause was shortened
+    (the piece after it is pause_ok; flow_cut --preset natural marks those)."""
+    return [float(b.get("out_start", 0)) for b in segs[1:] if not b.get("pause_ok")]
+
+
+def classify_gaps(gaps, joins):
+    """The gaps that are dead space: any gap at a cut between takes, and a pause of FLOW_MAX or more inside a take.
+    Without the cuts (joins None) every gap is treated as inside a take."""
+    out = []
+    for g in gaps or []:
+        at_join = joins is not None and any(g["at"] - 0.04 <= j <= g["at"] + g["len"] + 0.04 for j in joins)
+        if at_join or g["len"] >= FLOW_MAX - 1e-6:
+            out.append({**g, "where": "join" if at_join else "take"})
+    return out
+
+
+DEAD_ADVICE = ("At a cut between takes: cut it down to the word edges (keep every word whole: soft starts, final s/t/k, "
+               "a vowel tail until it's about 25 dB down). A long pause inside one take: shorten it to about 0.12 s. "
+               "Leave the short natural pauses inside a sentence as they were said: it has to sound like a conversation. "
+               "Change nothing else, and render the next version.\n")
 
 
 def find_gaps(env, words, step=DEAD_STEP, min_len=DEAD_MIN, under=DEAD_UNDER):
@@ -1361,12 +1388,15 @@ def find_gaps(env, words, step=DEAD_STEP, min_len=DEAD_MIN, under=DEAD_UNDER):
 
 def gap_lines(gaps):
     clock = lambda x: f"{int(x // 60)}:{x % 60:04.1f}"
-    return [f'{g["len"]:.2f} s at {clock(g["at"])}, between "{g["after"]}" and "{g["before"]}"' for g in gaps]
+    where = {"join": " (a cut between takes)", "take": " (a long pause inside one take)"}
+    return [f'{g["len"]:.2f} s at {clock(g["at"])}, between "{g["after"]}" and "{g["before"]}"{where.get(g.get("where"), "")}'
+            for g in gaps]
 
 
-def check_dead_space(tl, out_path, proxy, version_dir, tmp):
-    """Dead space, measured on the voice alone (the clean proxy has no music or sound effects). Writes dead-space.txt
-    next to the render, in the same words Thespis uses."""
+def check_dead_space(tl, out_path, proxy, version_dir, tmp, segs=None):
+    """Dead space, measured on the voice alone (the clean proxy has no music or sound effects): any gap at a cut between
+    takes, a long pause inside one (render_meta segments say where the cuts are). Writes dead-space.txt next to the
+    render, in the same words Thespis uses."""
     media = proxy if proxy and Path(proxy).exists() else None
     if not media:
         if tl.get("music") or tl.get("sfx"):
@@ -1380,6 +1410,8 @@ def check_dead_space(tl, out_path, proxy, version_dir, tmp):
         run([FFMPEG, "-v", "error", "-i", media, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav])
         env = pcm_env(wav, sr=16000, win_ms=int(DEAD_STEP * 1000))
     gaps = find_gaps(env, words)
+    if gaps is not None:
+        gaps = classify_gaps(gaps, join_times(segs) if segs else None)
     name = Path(out_path).name
     if gaps is None:
         note = "This version couldn't be measured for dead space.\n"
@@ -1387,14 +1419,12 @@ def check_dead_space(tl, out_path, proxy, version_dir, tmp):
         note = "No dead space found.\n"
     else:
         note = (f"Dead space found in {name}: {len(gaps)} gap{'' if len(gaps) == 1 else 's'} between words.\n"
-                + "\n".join(f"- {x}" for x in gap_lines(gaps))
-                + "\nCut each down to the word edges: keep every word whole (soft starts, final s/t/k, a vowel tail until "
-                  "it's about 25 dB down), remove the quiet, breaths and clicks between them, change nothing else, and "
-                  "render the next version.\n")
+                + "\n".join(f"- {x}" for x in gap_lines(gaps)) + "\n" + DEAD_ADVICE)
     (Path(version_dir) / "dead-space.txt").write_text(note)
     return {"status": "NOT CHECKED" if gaps is None else "FAIL" if gaps else "PASS",
             "method": f"words + loudness every {int(DEAD_STEP * 1000)} ms on the voice; silence {DEAD_UNDER} dB under the "
-                      f"voice; gaps from {DEAD_MIN} s (the same measure as Thespis)",
+                      f"voice; gaps from {DEAD_MIN} s at a cut between takes, from {FLOW_MAX} s inside a take (the same "
+                      f"measure as Thespis)",
             "gaps": gaps or [], "total_s": round(sum(g["len"] for g in gaps or []), 2), "issues": gap_lines(gaps or [])}
 
 
@@ -1462,7 +1492,7 @@ def cmd_qa(args):
     voice_path = meta["clean_proxy"] if leveled and proxy_ok else out_path  # the voice as cut, before the loudness step
     rep["audio_untouched"] = check_audio_untouched(tl, segs, out_path, meta.get("clean_proxy"), leveled)
     with tempfile.TemporaryDirectory() as td:
-        rep["dead_space"] = check_dead_space(tl, out_path, meta.get("clean_proxy"), od, td)
+        rep["dead_space"] = check_dead_space(tl, out_path, meta.get("clean_proxy"), od, td, segs)
     rep["flashes"] = check_flashes(out_path, meta["fps"])
     src_floor = min(pct(pcm_env(rel(p), win_ms=5), 0.05) for k, p in tl["sources"].items()
                     if any(s["src"] == k for s in segs))
