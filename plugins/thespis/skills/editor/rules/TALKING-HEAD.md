@@ -1,0 +1,126 @@
+# Default style: talking head
+
+The video's brief can override any visual or audio default here.
+
+## Look
+- Face and voice from frame zero. A static hook title over the footage, at most two short lines. No black title screen,
+  animation or B-roll during the hook.
+- Captions and titles as in `rules/OUTPUT-DEFAULTS.md`: TikTok Sans 36pt Medium, white, black outline with rounded
+  corners. Titles use the same font (size per video).
+- Colours: source footage unchanged; HDR is converted with the standard route only. Compare the SDR output by eye.
+- No zooms, camera effects, sound effects or music by default. They're per-video choices.
+
+## Takes
+- When a line is said several times, use the **last complete take**: later takes are usually the better ones. Fall
+  back to an earlier one only if the last is broken (stumble, cut off, wrong words, cough, looking away) and say so.
+- Speech recognition merges and drops repeated phrases, so a "take" can still hold a restart ("and you get, and you get
+  addicted"). Split every kept take at its pauses and transcribe each piece alone (`editor/tools/take_pieces.py`);
+  keep only the last complete version of the line.
+- Check every kept take for background sounds (a ringtone or notification shows as stepped horizontal tones in a
+  spectrogram) and switch to another take of that line.
+
+## No dead space
+The rule: **no dead space at all** between words, scripted or not: between lines and inside them, the creator's own
+pauses mid-sentence and after commas included ("11 days, | I've"). Every pause left reads as dead space and loses
+viewers.
+- **Cut exactly at the words**, never into them. Every cut sits at the word's real edge, read on both the broadband and
+  the 3.5 kHz envelope: keep each word's whole onset, final fricative or release (s, sh, f, th, t, k) and decay. Keep
+  pauses that sit inside a word or before a stop consonant (b/d/g/p/t/k closures). Remove everything else between
+  words, breaths included (a breath goes out whole or stays whole, never half).
+- Too tight cuts swallow sounds ("followers" losing its s, "Okay" losing its O, "studying" heard as "thudding"); too
+  loose keeps 0.12–0.20 s pauses that still read as dead space. The sweet spot is the word edge.
+- **Long vowel tails:** a sentence-final open vowel ("slow", "know") can trail off for 0.1–0.2 s at −30 to −55 dB.
+  End the cut once the tail is about 25 dB under the word (about −40 dB), not at the room floor.
+- A short low click 30–80 ms before a line's first word (a lip smack, about −40 dB, no voice) goes too, after checking
+  the word itself starts after it. Never drop a sound burst right before a line without checking it isn't the word's
+  first sound.
+- **Recipe:** line-level timeline → `editor/tools/widen_edges.py` → `editor/tools/flow_cut.py --preset tight` →
+  `editor/tools/release_fix.py` → check edges with `editor/tools/edge_audit.py`. Then word times from the kept pieces
+  (`editor/tools/piece_words.py`) and captions (`editor/tools/handcaps.py`).
+- **The last word of the video:** speech recognition invents final words on short fragments, so never trust it for the
+  final out-point. Read the 20 ms envelope for 0.6 s after every out-point; a burst above about −45 dB is speech until
+  proven otherwise. The video ends once the last word has decayed to the room floor plus 30–50 ms.
+- `sfe.py qa` measures every version the way Thespis does (the voice alone, silence = 25 dB under the voice, gaps from
+  0.06 s between any two words, inside a take too, not only at the cuts) and writes the gaps to `dead-space.txt` next
+  to the render. Fix every gap before showing the version. Thespis measures it again when it lands. Soft word sounds
+  (an f, h or t release, a glottal stop between words) belong to the words and stay.
+- Copying a one-take original with separate takes: don't recreate its pauses; keep only pauses the creator actually
+  made inside a take where they help the line, and ask first.
+
+## Pictures, plainly
+- Every picture, screenshot, X post or photo goes on as it is, in the highest quality there is: no rounded corners,
+  shadows, borders, outlines, cards behind it, glow, highlights or re-typesetting unless the creator asks.
+- Show as much of the original as possible; crop only what makes it unreadable at its size (a status bar, empty
+  margins) and say so. Use the original file at native resolution, only scaled down; if the only copy is small or
+  blurry, say so instead of upscaling it.
+- As large as fits inside the safe zone, eyes and captions clear, centred above the head by default.
+- Sources viewers recognise: X posts, official pages, well-known outlets, the creator's own screens. Never a blurry
+  crop of a phone filming a screen: ask for a real screenshot instead.
+- X posts: capture with `editor/tools/cdp_shot.py` (a fresh, empty Chrome profile; never the creator's own), dark by
+  default; keep the post whole and verbatim, with its URL recorded.
+- "This is my X" → show X's real content (the work itself), not just its header.
+- **Pointing:** when the creator points while naming things ("this one's dead… while this one…"), put each picture
+  small (about 370 px wide) on the side they point to, side by side while they talk about them. Don't cut away to full
+  screen. Find the side from the frames at the word. Keep them below the chin, above the captions (at least 16 px) and
+  left of x 950 (the like and comment buttons).
+- **Proof of money:** payout or bank screenshots go in as they are, with only each payment's date and time blurred
+  (amounts and payer names stay). When a line claims a sum, show all the payouts that back it together, small, above
+  the head, from the number's word to the end of the line, not one screenshot flashed full screen. Note any mismatch
+  between the screenshots and the spoken claim.
+- **Account screenshots look like the real app:** use the creator's own phone screenshot when they send one, otherwise
+  capture the phone layout (`cdp_shot.py URL out.png --mobile --width 390 --height 844 --scale 3`). Never rebuild it
+  into a designed card.
+- **Jokes:** a funny real image found online (credit it, log the URL in `sources.json`), or a generated one when the
+  creator set up image generation (`editor/tools/gen_image.py`, see `editor/README.md`). A generated image is never
+  presented as a real screenshot or photo.
+- A picture appears on the first word of the clause it shows (list items on each item's word), frame-exact: the old
+  one ends on frame N, the new one starts on frame N+1, never two at once and never a gap.
+
+## B-roll and visual pace
+- Back-to-back B-roll clips switch on one frame: the next clip starts on the frame the last one ends, never a frame
+  of the talking head between them. `sfe.py qa` (flashes) catches a one- or two-frame shot; fix it before showing.
+- B-roll shows literally what is being said at that moment. No visual puns or loose metaphors: a running clip on "I've
+  been running a 90-day posting challenge" or a gym clip on "I've stayed consistent" reads as confusing; a notebook on
+  "spend time on what actually matters" works.
+- No long talking stretches with nothing on screen, above all just after the hook and in the middle (6 s after the
+  hook or 12 s in the middle with only the face reads as boring). Fill them with relevant B-roll, real pictures or a
+  lean animation; keep the face alone for the hook line, emotional lines and the call to action.
+- The hook shows its promise: when it names a stake you can picture ("I'd shave my head publicly"), that picture is on
+  screen during the hook, not only at the end. A short sound effect on that reveal only when the creator asks.
+- Everything the creator points at or names gets its picture there: scan the whole cut for pointing gestures, not only
+  the brief's notes. For an app on this Mac, take a native window screenshot (`screencapture -x -o -l<window id>`).
+- B-roll clips back to back switch on one exact frame, with no frame of the face between them.
+
+## Copying a video
+- Copy its structure, timing, shots, framing and transitions. Not its font: captions and titles keep the house font
+  (`rules/OUTPUT-DEFAULTS.md`).
+- Check whether the original's clips are sped up: time the key actions in its shots and speed the creator's clips to
+  match.
+- Study it before building: contact sheets at one frame a second, where its text sits, when its pictures change against
+  its words. Compare your frames with it side by side before showing a version.
+- Keep titles and pictures inside the safe zone even when the original goes outside it: fit them in (scale or move) or
+  ask first. Every QA layout fail gets fixed, never explained away.
+- **Levels format:** a persistent lowercase title and a "level N" label at the top (in this format they sit just above
+  the y 320 line, approved as is), small lowercase captions under the chin, one hard-cut square picture per phrase
+  (about 432 px) under the captions, switching on the keyword's first sound, no motion graphics, two or three soft
+  sound effects at most.
+
+## Layout
+- Safe zone: nothing above y 320 or important below y 1536, and 120–140 px clear on the right in the lower half.
+- Captions never touch a picture on screen at the same time: at least 16 px clear (QA fails on it). Move the captions
+  rather than shrinking the picture.
+- Check every frame yourself before showing a version; the creator should never be the one who spots a collision.
+
+## Sound
+- Delivery loudness: every version leaves at −14 LUFS integrated, at most −1 dBTP. `sfe.py render` does it itself
+  (picture copied untouched); a quiet take (the mic far from the mouth) is raised by it, never handed over quiet.
+  A render already within 1 LU of −14 (music supplied "as it is", say) is left alone.
+- Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
+  lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
+  continuous speech, energetic only when asked. Never covering words. Not by default.
+
+## Animation (only when asked)
+- 60 fps for any motion. Minimal black and white, no glow, particles or gradients. Animate only where the motion
+  explains what's being said; everything else is the face or a static picture.
+- Plan it before building. Anything that looks cheap, flat or like an outline cartoon is rejected; a few polished
+  visuals on key beats beat many plain ones. Motion is smooth (a soft blur-in, no hard pops).

@@ -1,0 +1,73 @@
+> In the skill, `editor/` below is the skill's own `editor/` folder (SKILL_DIR/editor). Run the commands from the video's project folder.
+
+# Editing pipeline (`editor/sfe.py`)
+
+One timeline JSON per video is the source of truth. Renders are versioned (`output/v1`, `v2`, …) and reproducible from it: each version saves `render.sh`, the filter graph, captions (`.ass`, `.srt`), a cut list and a timeline snapshot. Originals in `input/` are only read.
+
+Caption style: `capcut`, the only one (TikTok Sans 36pt Medium drawn by libass, rounded outline). Output: 1080×1920 30 fps SDR BT.709 with the standard Hable HDR→SDR conversion (`rules/OUTPUT-DEFAULTS.md`). Opt-in per video: `"output": {"color": "hlg", "fps": "source"}`.
+
+Run from the project root. The FFmpeg in `editor/config.json` must have libass and zscale (Thespis checks this when it installs the editor); an FFmpeg without them can't draw captions or convert HDR.
+
+## Per-video flow
+```bash
+V=videos/001
+python3 editor/sfe.py inspect $V/input/*.MOV --save $V/edit/media.json      # codec, fps, HLG/PQ/SDR, rotation, audio
+python3 editor/sfe.py transcribe $V/input/IMG_0001.MOV --out $V/edit/words_A.json --lang en   # needs a whisper model
+#   -> words_A.md: readable transcript with word indices for the paper edit. Phrase edges come from the audio
+#      envelope; inner word times are approximate. Pass --prompt "names, jargon" to help spelling
+#   write $V/edit/timeline.json (schema below); propose the plan; wait for approval
+python3 editor/sfe.py captions $V/edit/timeline.json            # auto 2–3-word phrases from kept words; then hand-edit items
+python3 editor/sfe.py render $V/edit/timeline.json --draft      # fast VideoToolbox preview; omit --draft for final x264/x265
+python3 editor/sfe.py qa $V/edit/timeline.json $V/output/v1/001_v1.mp4 [--retranscribe]
+```
+Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--background frame.png] [--sizes 56 64 72]`, `frames MEDIA --times 1.2 3.4 --out DIR`, `shot URL --out FILE --video DIR` (headless Chrome, logged-out, records source), `image IN --out OUT --video DIR [--crop x,y,w,h] [--blur x,y,w,h] [--width 900] [--url URL]`.
+
+## Timeline schema (`edit/timeline.json`)
+```json
+{
+  "name": "001",
+  "sources": {"A": "videos/001/input/IMG_0001.MOV", "B": "assets/broll/clip.mov"},
+  "output": {"width": 1080, "height": 1920, "fps": 30, "color": "sdr", "fit": "cover"},
+  "segments": [
+    {"src": "A", "in": 3.168, "out": 5.590, "note": "take 2 of line 1"},
+    {"src": "A", "in": 9.732, "out": 12.495, "jcut_ms": 50, "pause_ok": false}
+  ],
+  "join": {"fade_ms": 4},
+  "hook": {"lines": ["Line one", "line two"], "start": 0, "end": 2.0},
+  "captions": {"words": {"A": "videos/001/edit/words_A.json"}, "style": {"center_y": 1055},
+               "items": [{"start": 0.0, "end": 1.4, "text": "This sh*t works", "raw_text": "This shit works"}]},
+  "overlays": [{"file": "videos/001/assets/post.png", "start": 3.2, "end": 5.0, "x": "center", "y": 340, "w": 900,
+                "source_url": "https://...", "crop": null, "fade_in_ms": 0}],
+  "broll": [{"src": "B", "in": 0.5, "start": 5.2, "end": 6.0, "fit": "cover"}],
+  "music": null,
+  "audio": {"normalize_lufs": null}
+}
+```
+- Times in `segments` are source seconds; everything else is output seconds. Audio cuts are sample-accurate; picture cuts land on the nearest output frame (sync within half a frame). `jcut_ms` makes this segment's audio lead its picture.
+- `fps` defaults to 30 (60 fps sources drop frames; lower rates repeat frames, disclose it; no interpolation). `"source"` keeps the source rate.
+- `color: sdr` (default): HLG/PQ BT.2020 sources are tone-mapped with `config.json:tonemap`; P3/other primaries, BT.2020 SDR and DV without an HLG/PQ base are refused, never relabelled. `color: hlg` keeps the earlier 10-bit HEVC HLG path; `auto` = earlier behaviour.
+- Captions: `sfe captions` retimes kept words through the cuts and groups them (at most 3 words / 20 characters, `config.json:caption_style`); for the final captions, `editor/tools/handcaps.py` takes a hand-written chunk list with the masked words (sh*t), matched to the spoken words. `captions.style` keys override `caption_style` for one video; the hook uses `config.json:hook_style`.
+- Yellow words: `"highlight": ["zero", "followers"]` on a caption item or the hook colours those words #FFE100. Hook `"hide": [[1.3, 2.3]]` takes the title off screen during those windows (e.g. a full-screen flash).
+- `music`: `{"file", "gain_db": -20, "duck": true, "fade_out": 1.0, "license": "..."}` — sidechain-ducked under voice. Only when the brief asks.
+- Animation: only optional overlay `fade_in_ms`/`fade_out_ms`. Anything more is a per-brief proposal; no motion-graphics framework is installed.
+- Fonts: the CapCut files are loaded by path via libass; QA fails on a hash mismatch or any glyph fallback.
+
+## QA (`qa/report.md`, `qa/report.json`)
+**dead space** (the same measure as Thespis: the voice alone, words + loudness every 20 ms, silence 25 dB under the voice, every gap from 0.06 s between any two words; written to `dead-space.txt` next to the render), **flashes** (any shot of 1–2 frames, e.g. the talking head between two B-roll clips), format/tags (30 fps, BT.709)/duration, full decode, fonts (libass selection), masked caption words (counted), speech audio untouched (envelope per segment; skipped when music/normalisation is mixed), join gaps (5 ms envelope; ≤20 ms target, >80 ms fail unless `pause_ok`), cut points inside transcribed words, loudness (−14 LUFS within 1 LU, true peak ≤ −1 dBTP), layout (exact caption, hook and image boxes vs the personal safe zone, `config.json:layout`), eye/face clearance (Apple Vision on a clean proxy, sampled 4 fps by default), colour vs the source run through the same approved conversion (bottom band, sampled), optional re-transcription diff, and a list of all removed source speech to compare with the approved paper edit. Join audio snippets/waveforms in `qa/joins/`, source|output stills in `qa/stills/`. It never replaces listening to joins and watching the render.
+
+## Tests
+`sh editor/tests/synth.sh` renders five synthetic cases (SDR, HLG→SDR, PQ→SDR, flat grey for frame timing, legacy CapCut/HLG/60 fps), runs QA, then `editor/tests/check_update.py` (format, timing, font/shadow, mask, audio, negative tests). Synthetic only; it proves mechanics, not quality on real footage. Join numbers never approve a cut: listen and look at `qa/joins/`.
+
+## No dead space
+Every video: the sweet-spot cut in `rules/TALKING-HEAD.md`, with `widen_edges.py` -> `flow_cut.py --preset tight` -> `release_fix.py` -> `edge_audit.py` (sound just outside each cut), then `piece_words.py` -> `handcaps.py` for the captions. Afterwards, rebuild the captions and remap overlays from source times. `cdp_shot.py --light` forces the light colour scheme; without it, headless Chrome follows the Mac's dark mode.
+
+## Delivery loudness
+`sfe.py render` brings every render to −14 LUFS / ≤ −1 dBTP itself (with `editor/tools/loudness.py`; the picture is copied untouched), so every version can be posted as it is. A render already within 1 LU of −14 is left alone. The clean proxy keeps the voice as cut: QA checks the untouched voice and the joins on it, and fails a render that isn't at delivery loudness. Never hand over a version that skipped this step (the render prints a WARNING if it did).
+
+## Screenshots and generated pictures
+- `python3 editor/tools/cdp_shot.py URL out.png` captures a page in a fresh, empty Chrome profile (never the creator's
+  own). `--dark` / `--light` pick the colour scheme, `--mobile --width 390 --height 844 --scale 3` the phone layout,
+  `--js "…" --js-wait 6` runs a script first (close a cookie dialog, then a login popup) and waits.
+- `python3 editor/tools/gen_image.py "prompt" videos/NNN/assets/gen/name.png [--ref ref.png]`: only when the creator
+  chose image generation at setup. It uses the Codex app signed in with their own ChatGPT account (about 50 s an image)
+  and writes the prompt next to the image. Generated pictures are illustrations or jokes, never presented as real.

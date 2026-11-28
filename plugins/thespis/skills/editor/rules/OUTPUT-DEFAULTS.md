@@ -1,0 +1,18 @@
+# Output and caption defaults
+
+A video's brief can override style choices.
+
+- **Captions and titles:** TikTok Sans 36pt Medium (`assets/fonts/tiktok-sans`, TikTok's open font, SIL OFL 1.1), white
+  with a black outline whose corners are rounded, drawn by libass (`editor/config.json` `style: capcut`, `fonts`).
+  Hand-built title images use the same font in SVG with `stroke-linejoin: round`. No silent font substitution. No boxes
+  or caption animation.
+- **Caption chunks:** usually 2–3 words, at most 3 words / 20 characters (`editor/config.json` `caption_style`). A
+  caption starts about 0.04 s before its first word. Check readability and timing on the real frame.
+- **Swear-word masks (captions only):** fuck → f\*ck; fucking → f\*cking; fucked → f\*cked; shit → sh\*t; bitch → b\*tch;
+  ass → a\*s. The audio is never beeped, muted or changed unless asked; the raw transcript stays as spoken.
+- **Safe zone:** nothing above y 320 or important below y 1536; 120–140 px clear on the right in the lower half
+  (`editor/config.json` `layout`).
+- **Output:** 1080×1920, 30 fps, H.264 SDR BT.709, AAC. HDR sources (iPhone HLG, PQ) go through the standard ffmpeg route
+  (zscale to linear light at npl=100, Hable, BT.709). If the conversion isn't possible, say so rather than mislabel HDR as
+  SDR. Verify the file's metadata.
+- **Fit:** other aspect ratios fill 9:16 by scaling and centre-cropping; flag clipped content and propose a reframe.
