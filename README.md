@@ -10,7 +10,8 @@ pictures and B-roll, and follows editing rules learned from 182 viral videos.
 - About 1.6 GB free for the speech model, downloaded on first use after you say yes.
 
 ## Install
-In Claude Code, run these two commands:
+In Claude Code (the Code tab in the Claude app, or Terminal), run these two commands one at a time, pressing Enter
+after each:
 
 ```
 /plugin marketplace add iasonasandreadis/thespis-editor
