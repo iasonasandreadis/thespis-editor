@@ -8,7 +8,8 @@
 - Don't impose one style on every genre. For a new format, propose a short style brief and save it only after approval.
 
 ## Always
-- **Speech integrity:** keep what the creator actually says. Remove only dead air, stumbles and duplicate takes. Every
+- **Speech integrity:** keep what the creator actually says. Remove only dead air, stumbles and duplicate takes (and,
+  in a long unscripted take, the sentences the creator agreed to drop: `rules/TALKING-HEAD.md`). Every
   kept sentence stays complete with its meaning intact. Never rewrite, correct, replace or remove a unique line because
   it seems inaccurate: the line stays as spoken and the doubt goes in your notes to the creator.
 - **Lines make sense:** never stitch one sentence together from fragments of different takes. Read the output

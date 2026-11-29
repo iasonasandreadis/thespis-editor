@@ -39,6 +39,9 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
   "overlays": [{"file": "videos/001/assets/post.png", "start": 3.2, "end": 5.0, "x": "center", "y": 340, "w": 900,
                 "source_url": "https://...", "crop": null, "fade_in_ms": 0}],
   "broll": [{"src": "B", "in": 0.5, "start": 5.2, "end": 6.0, "fit": "cover"}],
+  "cards": [{"lines": ["100 views – 0:08", "1,000 views – 0:25"], "start": 0.0, "end": 3.5, "align": "left",
+             "y_top": 700, "size": 56}],
+  "sfx": [{"file": "assets/sfx/pop.wav", "at": 3.2, "gain_db": -24}],
   "music": null,
   "audio": {"normalize_lufs": null}
 }
@@ -48,6 +51,11 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 - `color: sdr` (default): HLG/PQ BT.2020 sources are tone-mapped with `config.json:tonemap`; P3/other primaries, BT.2020 SDR and DV without an HLG/PQ base are refused, never relabelled. `color: hlg` keeps the earlier 10-bit HEVC HLG path; `auto` = earlier behaviour.
 - Captions: `sfe captions` retimes kept words through the cuts and groups them (at most 3 words / 20 characters, `config.json:caption_style`); for the final captions, `editor/tools/handcaps.py` takes a hand-written chunk list with the masked words (sh*t), matched to the spoken words. `captions.style` keys override `caption_style` for one video; the hook uses `config.json:hook_style`.
 - Yellow words: `"highlight": ["zero", "followers"]` on a caption item or the hook colours those words #FFE100. Hook `"hide": [[1.3, 2.3]]` takes the title off screen during those windows (e.g. a full-screen flash).
+- `cards`: text blocks that stay on screen, like a list video's contents with times, in the title's font and outline. One line per
+  item; `align` "left" (with `x`, default 140) or centred; `y_top` (default 420), `size` (default 56), optional `highlight` and
+  `fade_in_ms`. QA checks them against the safe zone and the face like titles.
+- `sfx`: subtle one-shots mixed under the voice (`assets/sfx/pop.wav`, `tick.wav`, or the creator's own), `at` in output seconds,
+  `gain_db` (default −24). Never in the clean proxy, so the voice, joins and dead space are still checked on the voice alone.
 - `music`: `{"file", "gain_db": -20, "duck": true, "fade_out": 1.0, "license": "..."}` — sidechain-ducked under voice. Only when the brief asks.
 - Animation: only optional overlay `fade_in_ms`/`fade_out_ms`. Anything more is a per-brief proposal; no motion-graphics framework is installed.
 - Fonts: the CapCut files are loaded by path via libass; QA fails on a hash mismatch or any glyph fallback.
@@ -59,7 +67,7 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 `sh editor/tests/synth.sh` renders five synthetic cases (SDR, HLG→SDR, PQ→SDR, flat grey for frame timing, legacy CapCut/HLG/60 fps), runs QA, then `editor/tests/check_update.py` (format, timing, font/shadow, mask, audio, negative tests). Synthetic only; it proves mechanics, not quality on real footage. Join numbers never approve a cut: listen and look at `qa/joins/`.
 
 ## No dead space
-Every video: the sweet-spot cut in `rules/TALKING-HEAD.md`, with `widen_edges.py` -> `flow_cut.py --preset tight` -> `release_fix.py` -> `edge_audit.py` (sound just outside each cut), then `piece_words.py` -> `handcaps.py` for the captions. Afterwards, rebuild the captions and remap overlays from source times. `cdp_shot.py --light` forces the light colour scheme; without it, headless Chrome follows the Mac's dark mode.
+Every video: the sweet-spot cut in `rules/TALKING-HEAD.md`, with `widen_edges.py` -> `flow_cut.py --preset natural` -> `release_fix.py` -> `edge_audit.py` (sound just outside each cut), then `piece_words.py` -> `handcaps.py` for the captions. Afterwards, rebuild the captions and remap overlays from source times. `cdp_shot.py --light` forces the light colour scheme; without it, headless Chrome follows the Mac's dark mode.
 
 ## Delivery loudness
 `sfe.py render` brings every render to −14 LUFS / ≤ −1 dBTP itself (with `editor/tools/loudness.py`; the picture is copied untouched), so every version can be posted as it is. A render already within 1 LU of −14 is left alone. The clean proxy keeps the voice as cut: QA checks the untouched voice and the joins on it, and fails a render that isn't at delivery loudness. Never hand over a version that skipped this step (the render prints a WARNING if it did).

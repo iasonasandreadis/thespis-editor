@@ -5,10 +5,22 @@ The video's brief can override any visual or audio default here.
 ## Look
 - Face and voice from frame zero. A static hook title over the footage, at most two short lines. No black title screen,
   animation or B-roll during the hook.
+- **Title and proof up front:** the hook title states the promise, and the proof comes within the first few seconds,
+  on the line that makes the claim: the creator's own screenshot, number or result (the hits measured on 28 Nov all do
+  this). Only real proof (`rules/CORE.md`, Facts). When the video makes a claim and the clips and pictures hold no proof
+  of it, ask for it once in your notes, and render without it meanwhile.
+- **Calm by default:** one main shot of the creator, one picture at a time shown plainly, quiet captions. No collages,
+  meme stacks, charts or effects around the face, no zoom or shake for its own sake. More pictures don't make a better
+  video: one creator's measured hits (1.5M to 3.8M views) changed picture only every 16 to 30 s, and his busy edits did
+  far worse.
+- **Contents card** for a list or levels video (several numbered items, steps or levels): the list with each item's
+  time, on screen for the first 3 to 4 s ("100 views – 0:08", "1,000 views – 0:25", …), as a `cards` entry in the
+  timeline (`editor/README.md`), left-aligned, inside the safe zone, never touching the hook title or the face. The
+  times are the real output times of each item's first word, checked after the final cut. Only for those formats.
 - Captions and titles as in `rules/OUTPUT-DEFAULTS.md`: TikTok Sans 36pt Medium, white, black outline with rounded
   corners. Titles use the same font (size per video).
 - Colours: source footage unchanged; HDR is converted with the standard route only. Compare the SDR output by eye.
-- No zooms, camera effects, sound effects or music by default. They're per-video choices.
+- No zooms, camera effects, sound effects or music by default. They're per-video choices (sound effects: `## Sound`).
 
 ## Takes
 - When a line is said several times, use the **last complete take**: later takes are usually the better ones. Fall
@@ -18,6 +30,13 @@ The video's brief can override any visual or audio default here.
   keep only the last complete version of the line.
 - Check every kept take for background sounds (a ringtone or notification shows as stepped horizontal tones in a
   spectrogram) and switch to another take of that line.
+
+## Long, unscripted takes: cut words, not just air
+- When there's no script and the talk runs long (a ramble, a story told off the cuff), or the creator asks for a
+  length: propose a tighter cut before building it. Aim for about 60 seconds unless they say otherwise. List every
+  sentence you'd drop with a few words on why (a tangent, a repeat, a line only there to sound smart), and wait for
+  their OK. They can bring any of them back. Every kept sentence stays whole (`rules/CORE.md`, Speech integrity).
+- With a script, the script decides what's in; drop nothing without asking.
 
 ## No dead space, natural flow
 The rule (Jay, 2026-11-28): **no dead space between takes, and the creator's natural flow inside one.** It has to
@@ -31,6 +50,9 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
   every little pause makes him sound chopped (the 032 lesson). Breaths go, whole (never half a breath). Proven viral
   talking heads do the same: measured on three with 1.5M to 3.8M views (28 Nov, the same measure as Thespis), pauses
   inside a take were mostly 0.08 s and nine in ten under about 0.2 s, with none left at the cuts.
+- **Pace follows tone:** after a serious or emotional line, its natural pause inside the take stays, up to about
+  0.22 s (not shortened to 0.12 s), and it gets no jump cut in the middle. After a punchline, cut hard: the next line
+  starts right on the joke's last sound, even when it's the same take. Between takes, still no dead space.
 - **Cut exactly at the words**, never into them. Every cut sits at the word's real edge, read on both the broadband and
   the 3.5 kHz envelope: keep each word's whole onset, final fricative or release (s, sh, f, th, t, k) and decay. Keep
   pauses that sit inside a word or before a stop consonant (b/d/g/p/t/k closures). At a cut between takes, remove
@@ -65,6 +87,9 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
   margins) and say so. Use the original file at native resolution, only scaled down; if the only copy is small or
   blurry, say so instead of upscaling it.
 - As large as fits inside the safe zone, eyes and captions clear, centred above the head by default.
+- **Find the picture yourself:** when a line names something viewers could see (a person, a product, an app, a place,
+  a headline, a result) and the creator gave no picture, search the web for a real one, the official source first, in
+  the best quality there is, and log its URL in `sources.json`. Ask only when nothing real fits.
 - Sources viewers recognise: X posts, official pages, well-known outlets, the creator's own screens. Never a blurry
   crop of a phone filming a screen: ask for a real screenshot instead.
 - X posts: capture with `editor/tools/cdp_shot.py` (a fresh, empty Chrome profile; never the creator's own), dark by
@@ -126,6 +151,10 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
 - Delivery loudness: every version leaves at −14 LUFS integrated, at most −1 dBTP. `sfe.py render` does it itself
   (picture copied untouched); a quiet take (the mic far from the mouth) is raised by it, never handed over quiet.
   A render already within 1 LU of −14 (music supplied "as it is", say) is left alone.
+- **Sound effects,** only when the creator asks or their preferences say so: subtle one-shots from `assets/sfx`
+  (`pop.wav` when a picture or card appears, `tick.wav` on a list item), about 24 dB under the voice (`sfx` in the
+  timeline, `editor/README.md`), two or three in a short video, never more than one every few seconds. No whooshes,
+  swipes or risers: things appear, they don't fly in. The creator's own sound files come first when they give some.
 - Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
   lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
   continuous speech, energetic only when asked. Never covering words. Not by default.

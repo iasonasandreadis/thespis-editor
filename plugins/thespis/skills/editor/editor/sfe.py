@@ -436,6 +436,30 @@ def _hl(word, hi, white):
     return f"{{\\c{HIGHLIGHT}}}{ass_escape(word)}{{\\c{white}}}" if core and core in hi else ass_escape(word)
 
 
+# Cards (29 Nov, from Mino Lee's 3.8M video): a block of text that stays on screen for a while, above all a list
+# video's contents with times ("100 views – 0:08"), in the title's font and outline. One line per item.
+CARD = {"size": 56, "outline": 3.0, "y_top": 420, "x": 140, "line_h": 1.25}
+
+
+def card_geom(k, W):
+    size = k.get("size", CARD["size"])
+    lines = k["lines"]
+    w = min(W, max(len(x) for x in lines) * size * 0.6)
+    h = size * CARD["line_h"] * len(lines)
+    left = k.get("align") == "left"
+    x = k.get("x", CARD["x"]) if left else (W - w) / 2
+    return size, lines, left, [x, k.get("y_top", CARD["y_top"]), w, h]
+
+
+def card_text(k, W, white):
+    size, lines, left, (x, y, w, h) = card_geom(k, W)
+    hi = set(t.lower() for t in k.get("highlight", []))
+    txt = "\\N".join(" ".join(_hl(t, hi, white) for t in ln.split(" ")) for ln in lines)
+    pos = f"\\an7\\pos({int(x)},{int(y)})" if left else f"\\an8\\pos({W // 2},{int(y)})"
+    fade = "\\fad(%d,0)" % int(k["fade_in_ms"]) if k.get("fade_in_ms") else ""
+    return "{" + pos + "\\fs" + str(size) + fade + "}" + txt
+
+
 def build_ass(tl, W, H, hlg):
     cap = {**CFG["caption_style"], **tl.get("captions", {}).get("style", {})}
     hook = {**CFG["hook_style"], **(tl.get("hook") or {}).get("style", {})}
@@ -450,6 +474,8 @@ def build_ass(tl, W, H, hlg):
            f"{cap['outline']},0,5,{cap['margin_x']},{cap['margin_x']},0,1",
            f"Style: Hook,{fb},{hook['size']},{white},{white},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,"
            f"{hook['outline']},0,8,60,60,0,1",
+           f"Style: Card,{fb},{CARD['size']},{white},{white},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,"
+           f"{CARD['outline']},0,8,60,60,0,1",
            "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
     h = tl.get("hook")
     if h and h.get("lines"):
@@ -466,6 +492,8 @@ def build_ass(tl, W, H, hlg):
         for a, b in spans:
             out.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Hook,,0,0,0,,"
                        f"{{\\an8\\pos({W // 2},{hook['y_top']})}}{txt}")
+    for k in tl.get("cards") or []:
+        out.append(f"Dialogue: 1,{ass_time(k['start'])},{ass_time(k['end'])},Card,,0,0,0,,{card_text(k, W, white)}")
     for c in tl.get("captions", {}).get("items", []):
         bold = set(b.lower() for b in c.get("bold", []))
         parts = []
@@ -828,6 +856,20 @@ def build_render(tl, segs, fps, W, H, mode, work, clean=False):
             f.append("[acat][mus]amix=inputs=2:normalize=0:duration=first[amix]")
         acur = "amix"
         n += 1
+    # Sound effects (29 Nov): subtle one-shots ("sfx": [{"file", "at", "gain_db"}]), only when the creator asks. Never in
+    # the clean proxy, so the voice, its joins and the dead space are still checked on the voice alone.
+    fx = [] if clean else (tl.get("sfx") or [])
+    if fx:
+        tags = []
+        for j, e in enumerate(fx):
+            inputs += ["-i", str(rel(e["file"]))]
+            ms = max(0, int(round(float(e["at"]) * 1000)))
+            f.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={e.get('gain_db', -24)}dB,"
+                     f"adelay={ms}|{ms}[fx{j}]")
+            tags.append(f"[fx{j}]")
+            n += 1
+        f.append(f"[{acur}]{''.join(tags)}amix=inputs={len(fx) + 1}:normalize=0:duration=first[afx]")
+        acur = "afx"
     ln = tl.get("audio", {}).get("normalize_lufs")
     if ln is not None and not clean:
         f.append(f"[{acur}]loudnorm=I={ln}:TP={tl['audio'].get('true_peak', -1)}:LRA=11[aout]")
@@ -933,6 +975,10 @@ def write_cutlist(tl, segs, path):
     if tl.get("music"):
         rows += ["", f"Music: {tl['music']['file']} gain {tl['music'].get('gain_db', -20)} dB, "
                      f"license: {tl['music'].get('license', 'NOT RECORDED')}"]
+    for e in tl.get("sfx") or []:
+        rows.append(f"- Sound effect {e['file']} at {float(e['at']):.2f}s, {e.get('gain_db', -24)} dB")
+    for k in tl.get("cards") or []:
+        rows.append(f"- Card {k['start']:.2f}-{k['end']:.2f}s: {' / '.join(k['lines'])}")
     Path(path).write_text("\n".join(rows) + "\n")
 
 
@@ -1053,7 +1099,7 @@ def measure_ass_boxes(tl, W, H, od):
     # captions only: a title pinned for the whole video (026) would otherwise be measured as part of every caption box
     only = Path(od) / "work" / "captions_measure.ass"
     only.write_text("".join(l for l in ass.read_text().splitlines(True)
-                            if not (l.startswith("Dialogue:") and l.split(",")[3].strip() == "Hook")))
+                            if not (l.startswith("Dialogue:") and l.split(",")[3].strip() in ("Hook", "Card"))))
     with tempfile.TemporaryDirectory() as td:
         # -fps_mode passthrough: FFmpeg 9 removed -vsync, which made this measurement fall back to the estimate (026)
         r = subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}:d={total:.3f}",
@@ -1088,7 +1134,7 @@ def caption_boxes(tl, W, H, meta=None, od=None):
             w = min(W, max(len(x) for x in hk["lines"]) * hook["size"] * 0.6)
             h = hook["size"] * 1.2 * len(hk["lines"])
             boxes.append(("hook", hk.get("start", 0), hk["end"], [(W - w) / 2, hook["y_top"], w, h], " / ".join(hk["lines"])))
-        return boxes
+        return boxes + card_boxes(tl, W)
     boxes = []
     for c in tl.get("captions", {}).get("items", []):
         w = min(W, len(c["text"]) * cap["size"] * 0.56 + 2 * cap["outline"])
@@ -1100,7 +1146,11 @@ def caption_boxes(tl, W, H, meta=None, od=None):
         w = min(W, max(len(x) for x in hk["lines"]) * hook["size"] * 0.6)
         h = hook["size"] * 1.2 * len(hk["lines"])
         boxes.append(("hook", hk.get("start", 0), hk["end"], [(W - w) / 2, hook["y_top"], w, h], " / ".join(hk["lines"])))
-    return boxes
+    return boxes + card_boxes(tl, W)
+
+
+def card_boxes(tl, W):
+    return [("card", k["start"], k["end"], card_geom(k, W)[3], " / ".join(k["lines"])) for k in tl.get("cards") or []]
 
 
 def alpha_bbox(pattern, n_samples=12, thr=40):
@@ -1307,7 +1357,7 @@ def check_audio_untouched(tl, segs, out_path, proxy=None, leveled=False):
         if not proxy or not Path(proxy).exists():
             return {"status": "NOT CHECKED", "reason": "brought to delivery loudness and no clean proxy"}
         out_path, note = proxy, " (voice checked on the clean proxy, before the delivery loudness step)"
-    elif tl.get("music"):
+    elif tl.get("music") or tl.get("sfx"):
         if not proxy:
             return {"status": "NOT CHECKED", "reason": "music/SFX mixed in and no clean proxy"}
         out_path, note = proxy, " (voice checked on clean proxy; music/SFX bed excluded there)"

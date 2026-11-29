@@ -8,6 +8,9 @@ A video's brief can override style choices.
   or caption animation.
 - **Caption chunks:** usually 2–3 words, at most 3 words / 20 characters (`editor/config.json` `caption_style`). A
   caption starts about 0.04 s before its first word. Check readability and timing on the real frame.
+- **Numbers on screen** in full and easy to read: titles, cards and labels say "$11,500", "100,000 views", "3 days", not
+  "11.5K", "100k" or "three days". Captions write numbers as digits too ("$11,500" for "eleven thousand five
+  hundred"), but keep the creator's own short form when that's what they said ("eleven point five K" → "11.5K").
 - **Swear-word masks (captions only):** fuck → f\*ck; fucking → f\*cking; fucked → f\*cked; shit → sh\*t; bitch → b\*tch;
   ass → a\*s. The audio is never beeped, muted or changed unless asked; the raw transcript stays as spoken.
 - **Safe zone:** nothing above y 320 or important below y 1536; 120–140 px clear on the right in the lower half
