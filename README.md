@@ -30,6 +30,17 @@ speech model (the Thespis app brings all three). It asks before installing anyth
 It saves what you like (and don't) in `~/.thespis/editor/PREFERENCES.md`, so every video gets closer to your style.
 Updates never touch that file.
 
+## What it runs and connects to
+Everything happens on your Mac. Your clips are only read, never uploaded, moved or changed.
+- It runs FFmpeg, whisper.cpp and its own Python tools (in this folder) on your clips, on your Mac.
+- The first time, after you say yes, it downloads the speech model from Hugging Face
+  (huggingface.co/ggerganov/whisper.cpp).
+- Only if you turn on pictures made with your ChatGPT, it asks your own Codex app (signed in with your ChatGPT account)
+  to draw them.
+- When your video shows a post or a web page (a tweet, for example), it takes a picture of that page with Chrome on
+  your Mac, in a fresh, empty profile, never your own.
+- It writes only to your video folders, your finished-videos folder and `~/.thespis/editor/`.
+
 ## Updates
 The editing rules get better as more videos are studied. In Claude Code: `/plugin marketplace update thespis`.
 
