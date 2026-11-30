@@ -111,6 +111,8 @@ tools (`sfe.py`, `editor/tools/`) and the same care.
    pace and look win over it.
 5. `~/.thespis/editor/PREFERENCES.md` when it exists: what this creator has asked for before. It beats the rules
    above; the creator's messages and the brief beat it.
+6. `~/.thespis/editor/LIBRARY.md` when it exists (the Thespis app writes it): the creator's own B-roll, pictures and
+   music, and how to use them. Look there before you search the web or ask them for a shot, a picture or a song.
 
 ## Tools
 `SKILL_DIR/editor/README.md` has the commands and the timeline format. Run them from the video's project folder, for

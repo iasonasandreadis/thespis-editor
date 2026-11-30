@@ -21,6 +21,9 @@ The video's brief can override any visual or audio default here.
   corners. Titles use the same font (size per video).
 - Colours: source footage unchanged; HDR is converted with the standard route only. Compare the SDR output by eye.
 - No zooms, camera effects, sound effects or music by default. They're per-video choices (sound effects: `## Sound`).
+- Zooms, when asked: punch in on a beat (a key word, a reveal) and come back out. Never zoomed in for the whole video,
+  and never so close that the creator's hands leave the frame when they point or gesture (Jay, 24 Nov: "too zoomed in,
+  and you can't even see me pointing").
 
 ## Takes
 - When a line is said several times, use the **last complete take**: later takes are usually the better ones. Fall
@@ -128,8 +131,10 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
 - B-roll clips back to back switch on one exact frame, with no frame of the face between them.
 
 ## Copying a video
-- Copy its structure, timing, shots, framing and transitions. Not its font: captions and titles keep the house font
-  (`rules/OUTPUT-DEFAULTS.md`).
+- The original is the spec, not inspiration: copy its structure, timing, shots, framing and transitions, its frame (a
+  horizontal original stays horizontal, with black bars above and below), its pauses (a deliberate "is that… they…
+  didn't" keeps its silences), and its captions' look (font, size, colour, position, words at a time). The house rules
+  don't apply here except the export format (Jay, 19 Nov: "copying the format meant copying the format").
 - Check whether the original's clips are sped up: time the key actions in its shots and speed the creator's clips to
   match.
 - Study it before building: contact sheets at one frame a second, where its text sits, when its pictures change against
@@ -158,9 +163,14 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
 - Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
   lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
   continuous speech, energetic only when asked. Never covering words. Not by default.
+- The music never stops dead: fade it out over the last second or so, and check the final seconds by ear. When the
+  creator names a moment for the drop (a button press, a reveal), the beat drop lands exactly on it (Jay, 21 Nov: "the
+  sound cuts like on the last seconds… the beat drop has to be exactly when I press the button").
 
 ## Animation (only when asked)
 - 60 fps for any motion. Minimal black and white, no glow, particles or gradients. Animate only where the motion
   explains what's being said; everything else is the face or a static picture.
 - Plan it before building. Anything that looks cheap, flat or like an outline cartoon is rejected; a few polished
   visuals on key beats beat many plain ones. Motion is smooth (a soft blur-in, no hard pops).
+- Lean: a handful on key beats, not one per line, and no dark background behind every one (Jay, 17 Nov: "you've done
+  too much with the animations… make them leaner, without this dark background all the time").
