@@ -28,6 +28,11 @@
   lens when the moment needs eye contact, blur, a hand or object over the face, a fumbled gesture). Never swap in a
   replacement with the same flaw. If no take is clean, say so and ask instead of rendering.
 - Ask before installing software, using paid services or uploading anything. Never publish.
+- **Files, never the creator's screen.** Never take over their screen, apps or browser (computer use, their Chrome):
+  it looks amateur and it's slow. Everything you need is in files: the video's folder, `~/.thespis/editor/LIBRARY.md`
+  (their B-roll, pictures and music, described, with where each is) and those folders. Web pages: `cdp_shot.py`. A
+  screenshot or screen recording only the creator can make (an app of theirs, their phone): ask for it, saying what
+  it should show and how long, and use a fitting picture from their library meanwhile.
 
 ## How we work
 1. Read the brief; inspect the clips and tools.

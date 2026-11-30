@@ -37,7 +37,8 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
   "captions": {"words": {"A": "videos/001/edit/words_A.json"}, "style": {"center_y": 1055},
                "items": [{"start": 0.0, "end": 1.4, "text": "This sh*t works", "raw_text": "This shit works"}]},
   "overlays": [{"file": "videos/001/assets/post.png", "start": 3.2, "end": 5.0, "x": "center", "y": 340, "w": 900,
-                "source_url": "https://...", "crop": null, "fade_in_ms": 0}],
+                "source_url": "https://...", "crop": null, "fade_in_ms": 0,
+                "about": "X post by @levelsio: made $3M from one app", "folder": "Posts and profiles"}],
   "broll": [{"src": "B", "in": 0.5, "start": 5.2, "end": 6.0, "fit": "cover"}],
   "cards": [{"lines": ["100 views – 0:08", "1,000 views – 0:25"], "start": 0.0, "end": 3.5, "align": "left",
              "y_top": 700, "size": 56}],
@@ -46,6 +47,7 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
   "audio": {"normalize_lufs": null}
 }
 ```
+- `about` and `folder` on a picture overlay: one line on what the picture is and shows (the kind first, like "Screenshot of my TikTok, paused with its play button: …"), and which of the creator's picture folders it belongs in (`~/.thespis/editor/LIBRARY.md` lists them). Thespis files every picture a render shows into the creator's Pictures with these words; leave them off text cards.
 - Times in `segments` are source seconds; everything else is output seconds. Audio cuts are sample-accurate; picture cuts land on the nearest output frame (sync within half a frame). `jcut_ms` makes this segment's audio lead its picture.
 - `fps` defaults to 30 (60 fps sources drop frames; lower rates repeat frames, disclose it; no interpolation). `"source"` keeps the source rate.
 - `color: sdr` (default): HLG/PQ BT.2020 sources are tone-mapped with `config.json:tonemap`; P3/other primaries, BT.2020 SDR and DV without an HLG/PQ base are refused, never relabelled. `color: hlg` keeps the earlier 10-bit HEVC HLG path; `auto` = earlier behaviour.
