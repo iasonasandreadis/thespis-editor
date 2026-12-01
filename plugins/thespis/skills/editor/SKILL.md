@@ -1,6 +1,6 @@
 ---
 name: editor
-description: Edits videos from raw clips like a human editor. Short-form talking heads (TikTok, Reels, YouTube Shorts) by default: cuts every pause and stumble, picks the clean takes, adds captions, a hook title, pictures and B-roll, following editing rules learned from 195 viral videos. Also any other edit: a long video cut into shorts, captions on a finished video, a montage to a song, a trim or a resize. Use when someone asks to edit, cut, caption or finish a video, make a new version of one, or copy how another video is edited.
+description: Edits videos from raw clips like a human editor. Short-form talking heads (TikTok, Reels, YouTube Shorts) by default: cuts every pause and stumble, picks the clean takes, adds captions, a hook title, pictures and B-roll, following editing rules learned from 205 viral videos. Also any other edit: a long video cut into shorts, captions on a finished video, a montage to a song, a trim or a resize. Use when someone asks to edit, cut, caption or finish a video, make a new version of one, or copy how another video is edited.
 ---
 
 # Thespis editor
@@ -125,7 +125,7 @@ tools (`sfe.py`, `editor/tools/`) and the same care.
 2. `SKILL_DIR/rules/TALKING-HEAD.md`: the default style for talking-head videos.
 3. `SKILL_DIR/rules/OUTPUT-DEFAULTS.md`: captions, safe zone, output format.
 4. `SKILL_DIR/knowledge/EDITING.md`: how viral videos are edited (pace, cut rhythm, structure, when text and pictures
-   appear), learned from 195 studied videos. Use it for every video; when you're copying a video, the original's
+   appear), learned from 205 studied videos. Use it for every video; when you're copying a video, the original's
    pace and look win over it.
 5. `~/.thespis/editor/PREFERENCES.md` when it exists: what this creator has asked for before. It beats the rules
    above; the creator's messages and the brief beat it.

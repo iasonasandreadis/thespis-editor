@@ -2,7 +2,7 @@
 
 A free video editor for Claude. Give it your raw clips and it edits your short-form video (TikTok, Reels, YouTube
 Shorts) like a human editor: it cuts every pause and stumble, picks your clean takes, adds captions, a hook title,
-pictures and B-roll, and follows editing rules learned from 195 viral videos.
+pictures and B-roll, and follows editing rules learned from 205 viral videos.
 
 ## What you need
 - A Mac (Apple silicon recommended).

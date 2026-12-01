@@ -1,6 +1,6 @@
-# How viral videos are edited (version 9)
+# How viral videos are edited (version 11)
 
-Learned by Thespis from 195 studied short-form videos that beat their creator's usual views. Only pace, cut
+Learned by Thespis from 205 studied short-form videos that beat their creator's usual views. Only pace, cut
 rhythm, structure, and when text, pictures or other footage appear: how things look follows the rules and the
 creator's preferences, and what the creator asks for always comes first.
 
@@ -11,6 +11,7 @@ creator's preferences, and what the creator asks for always comes first.
 - A picture for the word it belongs to: when a line names a person, a thing, a study, a number or a place, show it as that word is said, small, beside or above the face, and take it away when the line moves on.
 - Numbers, prices, times and list labels go on screen on the word they're said, so the viewer sees the stakes and where they are.
 - Give the proof the longest hold in its section: cut fast into it (the result, the screen, the reaction), then let it play.
+- When the creator talks about another creator's video (where an idea comes from, or theirs next to their own version), show it playing, small, as it's named, with that creator's name under it, and its views when the point is how well it did.
 - Change the rhythm once, at the turn: long holds that break into a burst, or a burst that settles. A video that cuts at one even rate all the way through feels flat.
 - End hard on the last word or the last frame of action: no outro, end card or fade.
 

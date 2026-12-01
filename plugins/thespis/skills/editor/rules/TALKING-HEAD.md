@@ -7,8 +7,9 @@ The video's brief can override any visual or audio default here.
   animation or B-roll during the hook.
 - **Title and proof up front:** the hook title states the promise, and the proof comes within the first few seconds,
   on the line that makes the claim: the creator's own screenshot, number or result (the hits measured on 28 Nov all do
-  this). Only real proof (`rules/CORE.md`, Facts). When the video makes a claim and the clips and pictures hold no proof
-  of it, ask for it once in your notes, and render without it meanwhile.
+  this, and Martin Wang's, @martinwang.mp4, 1 Dec, show it in the first frame: two of his videos' views side by side,
+  a viral video next to his own version of it). Only real proof (`rules/CORE.md`, Facts). When the video makes a claim
+  and the clips and pictures hold no proof of it, ask for it once in your notes, and render without it meanwhile.
 - **Plain, not busy:** one main shot of the creator, pictures shown plainly, quiet captions. No collages, meme stacks,
   charts or effects around the face, no zoom or shake for its own sake.
 - **Pace is the creator's:** how often something new appears differs by creator. One creator's measured hits (1.5M to
@@ -16,6 +17,10 @@ The video's brief can override any visual or audio default here.
   second biggest problem is the lack of engagement"). Their preferences say which; `sfe.py qa` (pace) lists every
   stretch of face alone longer than their `face_alone_max` (default 6 s). Fill each with what's said (a picture,
   B-roll, a punch-in), or say why it stays on the face (the hook line, an emotional line, the call to action).
+- **A fast grower, measured (Martin Wang, @martinwang.mp4, 1 Dec; 10 hits of 0.7M to 4M views, 50 to 280 times his
+  usual):** in his 8 talking hits something changes about every 2 to 4 s (a cut between lines, a picture popping in,
+  the next item), where he uses pictures the face is alone about 3 to 6 s between them and never past 8 s, and the
+  first word starts within 0.12 s. None zooms or punches in: the changes come from what's said, not from the camera.
 - **Show, don't label:** never a text label that only names a category or a type ("the aspiring founder", "1. …"), and
   no contents card unless the creator asks for one (Jay, 035: "Why did you use it? This is really stupid"). Show the
   thing: a real picture, or for types of people simple drawn figures (white with a round black outline, drawn in,
@@ -93,6 +98,10 @@ the little pauses inside a take. What he approved:
   the best quality there is, and log its URL in `sources.json`. Ask only when nothing real fits.
 - Sources viewers recognise: X posts, official pages, well-known outlets, the creator's own screens. Never a blurry
   crop of a phone filming a screen: ask for a real screenshot instead.
+- **Another creator's video as an example** (where an idea comes from, or theirs next to the creator's own version):
+  it plays small, above the head or centred on black, with their @name under it, and with its views when the point is
+  how well it did (Martin Wang, @martinwang.mp4, 1 Dec: example reels with the @name under each; three viral videos,
+  each next to his own version, above his head as he points at each). Log each one in `sources.json`.
 - X posts: capture with `editor/tools/cdp_shot.py` (a fresh, empty Chrome profile; never the creator's own), dark by
   default; keep the post whole and verbatim, with its URL recorded.
 - "This is my X" → show X's real content (the work itself), not just its header.
@@ -159,6 +168,11 @@ the little pauses inside a take. What he approved:
 - Safe zone: nothing above y 320 or important below y 1536, and 120–140 px clear on the right in the lower half.
 - Captions never touch a picture on screen at the same time: at least 16 px clear (QA fails on it). Move the captions
   rather than shrinking the picture.
+- **Captions just under the chin:** in Martin Wang's talking hits (@martinwang.mp4, 1 Dec) 2 or 3 words on one line
+  (one at a time in his slowest) sit about 150 to 300 px below the middle of his face wherever the framing puts it: y
+  about 1320 to 1360 in a close selfie, 810 to 1200 when he sits back from the camera. When the creator sits back and
+  the face is high in the frame, move the captions up under it (`captions.style.y_center` in the timeline) instead of
+  leaving them at 1340, still clear of the face, the hands where they point and every picture.
 - Check every frame yourself before showing a version; the creator should never be the one who spots a collision.
 
 ## Sound
