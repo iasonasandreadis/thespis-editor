@@ -32,7 +32,12 @@
   it looks amateur and it's slow. Everything you need is in files: the video's folder, `~/.thespis/editor/LIBRARY.md`
   (their B-roll, pictures and music, described, with where each is) and those folders. Web pages: `cdp_shot.py`. A
   screenshot or screen recording only the creator can make (an app of theirs, their phone): ask for it, saying what
-  it should show and how long, and use a fitting picture from their library meanwhile.
+  it should show and how long (with Thespis, also as a line in the video's `requests.txt`), and use a fitting picture
+  from their library meanwhile.
+- **Plain words.** Every message, and every short line you write while you work, says what's happening to the video in
+  words the creator uses ("Picking the best take of each line"), never the names of tools, commands, file formats or
+  measurements (zsh, DTW, ffmpeg, JSON, LUFS, dBTP, checksums). A step that fails gets fixed quietly; mention only what
+  changes their video.
 
 ## How we work
 1. Read the brief; inspect the clips and tools.

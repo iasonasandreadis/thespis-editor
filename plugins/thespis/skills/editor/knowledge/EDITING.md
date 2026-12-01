@@ -1,6 +1,6 @@
-# How viral videos are edited (version 7)
+# How viral videos are edited (version 9)
 
-Learned by Thespis from 182 studied short-form videos that beat their creator's usual views. Only pace, cut
+Learned by Thespis from 195 studied short-form videos that beat their creator's usual views. Only pace, cut
 rhythm, structure, and when text, pictures or other footage appear: how things look follows the rules and the
 creator's preferences, and what the creator asks for always comes first.
 
