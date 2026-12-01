@@ -17,9 +17,15 @@ python3 editor/sfe.py transcribe $V/input/IMG_0001.MOV --out $V/edit/words_A.jso
 #      envelope; inner word times are approximate. Pass --prompt "names, jargon" to help spelling
 #   write $V/edit/timeline.json (schema below); propose the plan; wait for approval
 python3 editor/sfe.py captions $V/edit/timeline.json            # auto 2–3-word phrases from kept words; then hand-edit items
-python3 editor/sfe.py render $V/edit/timeline.json --draft      # fast VideoToolbox preview; omit --draft for final x264/x265
-python3 editor/sfe.py qa $V/edit/timeline.json $V/output/v1/001_v1.mp4 [--retranscribe]
+python3 editor/tools/pointing.py $V/edit/timeline.json         # once the cut is final: every spot they point at, with a picture box
+python3 editor/tools/scenes.py $V/edit/scenes.json --out $V/assets/anim   # drawn figures, covers popping in, a calendar
+cp $V/edit/timeline.json $V/work/stage/timeline.json           # build each version in a staging folder
+python3 editor/sfe.py render $V/work/stage/timeline.json --version v1    # the render and its clean proxy, in one pass
+python3 editor/sfe.py qa $V/work/stage/timeline.json $V/work/stage/output/v1/001_v1.mp4
+python3 editor/sfe.py deliver $V/work/stage/output/v1           # into output/, where Thespis shows it (checks must pass)
 ```
+`--draft` renders with the Mac's hardware encoder (faster, larger files) for a test. A full render of a 2-minute video
+with pictures, B-roll and animations takes about 1.5 minutes (035, 1 Dec; it took 4 before), the checks about 1 more.
 Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--background frame.png] [--sizes 56 64 72]`, `frames MEDIA --times 1.2 3.4 --out DIR`, `shot URL --out FILE --video DIR` (headless Chrome, logged-out, records source), `image IN --out OUT --video DIR [--crop x,y,w,h] [--blur x,y,w,h] [--width 900] [--url URL]`.
 
 ## Timeline schema (`edit/timeline.json`)
@@ -39,7 +45,7 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
   "overlays": [{"file": "videos/001/assets/post.png", "start": 3.2, "end": 5.0, "x": "center", "y": 340, "w": 900,
                 "source_url": "https://...", "crop": null, "fade_in_ms": 0,
                 "about": "X post by @levelsio: made $3M from one app", "folder": "Posts and profiles"}],
-  "broll": [{"src": "B", "in": 0.5, "start": 5.2, "end": 6.0, "fit": "cover"}],
+  "broll": [{"src": "B", "in": 0.5, "start": 5.2, "end": 6.0}],
   "cards": [{"lines": ["100 views – 0:08", "1,000 views – 0:25"], "start": 0.0, "end": 3.5, "align": "left",
              "y_top": 700, "size": 56}],
   "sfx": [{"file": "assets/sfx/pop.wav", "at": 3.2, "gain_db": -24}],
@@ -48,6 +54,8 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 }
 ```
 - `about` and `folder` on a picture overlay: one line on what the picture is and shows (the kind first, like "Screenshot of my TikTok, paused with its play button: …"), and which of the creator's picture folders it belongs in (`~/.thespis/editor/LIBRARY.md` lists them). Thespis files every picture a render shows into the creator's Pictures with these words; leave them off text cards.
+- B-roll `fit`: left out, a horizontal clip is shown whole with bars above and below ("contain") and a vertical one
+  fills the frame ("cover"); never zoom a horizontal clip to fill. `crop: [x, y, w, h]` frames part of a clip first.
 - Times in `segments` are source seconds; everything else is output seconds. Audio cuts are sample-accurate; picture cuts land on the nearest output frame (sync within half a frame). `jcut_ms` makes this segment's audio lead its picture.
 - `fps` defaults to 30 (60 fps sources drop frames; lower rates repeat frames, disclose it; no interpolation). `"source"` keeps the source rate.
 - `color: sdr` (default): HLG/PQ BT.2020 sources are tone-mapped with `config.json:tonemap`; P3/other primaries, BT.2020 SDR and DV without an HLG/PQ base are refused, never relabelled. `color: hlg` keeps the earlier 10-bit HEVC HLG path; `auto` = earlier behaviour.
@@ -63,13 +71,13 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 - Fonts: the CapCut files are loaded by path via libass; QA fails on a hash mismatch or any glyph fallback.
 
 ## QA (`qa/report.md`, `qa/report.json`)
-**dead space** (the same measure as Thespis: the voice alone, words + loudness every 20 ms, silence 25 dB under the voice; at a cut between takes every gap from 0.06 s, inside a take (a piece marked `pause_ok` in `render_meta.json`) only pauses from 0.25 s; written to `dead-space.txt` next to the render), **flashes** (any shot of 1–2 frames, e.g. the talking head between two B-roll clips), format/tags (30 fps, BT.709)/duration, full decode, fonts (libass selection), masked caption words (counted), speech audio untouched (envelope per segment; skipped when music/normalisation is mixed), join gaps (5 ms envelope; ≤20 ms target, >80 ms fail unless `pause_ok`), cut points inside transcribed words, loudness (−14 LUFS within 1 LU, true peak ≤ −1 dBTP), layout (exact caption, hook and image boxes vs the personal safe zone, `config.json:layout`), eye/face clearance (Apple Vision on a clean proxy, sampled 4 fps by default), colour vs the source run through the same approved conversion (bottom band, sampled), optional re-transcription diff, and a list of all removed source speech to compare with the approved paper edit. Join audio snippets/waveforms in `qa/joins/`, source|output stills in `qa/stills/`. It never replaces listening to joins and watching the render.
+**dead space** (the same measure as Thespis: the voice alone, words + loudness every 10 ms, silence 20 dB under the voice with no hiss above 3.5 kHz; any silent run of 0.12 s or more between two words, at a cut between takes or inside one; written to `dead-space.txt` next to the render), **flashes** (any shot of 1–2 frames, e.g. the talking head between two B-roll clips), **words** (the voice heard back against each segment's line note or the kept source words: an extra word at a cut fails, other differences are listed to listen to), **pace** (stretches with only the face on screen longer than the creator's `face_alone_max` in `~/.thespis/editor/config.json`, default 6 s), **variety** (B-roll moments, clips and places the last 10 videos used), format/tags (30 fps, BT.709)/duration, full decode, fonts (libass selection), masked caption words (counted), speech audio untouched (envelope per segment; skipped when music/normalisation is mixed), join gaps (5 ms envelope; ≤20 ms target, >80 ms fail unless `pause_ok`), cut points inside transcribed words, loudness (−14 LUFS within 1 LU, true peak ≤ −1 dBTP), layout (exact caption, hook and image boxes vs the personal safe zone, `config.json:layout`), eye/face clearance (Apple Vision on a clean proxy, sampled 4 fps by default), colour vs the source run through the same approved conversion (bottom band, sampled), and a list of all removed source speech to compare with the approved paper edit. Join audio snippets/waveforms in `qa/joins/`, source|output stills in `qa/stills/`. It never replaces listening to joins and watching the render.
 
 ## Tests
 `sh editor/tests/synth.sh` renders five synthetic cases (SDR, HLG→SDR, PQ→SDR, flat grey for frame timing, legacy CapCut/HLG/60 fps), runs QA, then `editor/tests/check_update.py` (format, timing, font/shadow, mask, audio, negative tests). Synthetic only; it proves mechanics, not quality on real footage. Join numbers never approve a cut: listen and look at `qa/joins/`.
 
 ## No dead space
-Every video: the sweet-spot cut in `rules/TALKING-HEAD.md`, with `widen_edges.py` -> `flow_cut.py --preset natural` -> `release_fix.py` -> `edge_audit.py` (sound just outside each cut), then `piece_words.py` -> `handcaps.py` for the captions. Afterwards, rebuild the captions and remap overlays from source times. `cdp_shot.py --light` forces the light colour scheme; without it, headless Chrome follows the Mac's dark mode.
+Every video: the cut in `rules/TALKING-HEAD.md` (No dead space), with `widen_edges.py` -> `flow_cut.py --preset snappy` -> `release_fix.py` -> `trim_joins.py` (every cut trimmed to the words, pauses inside a take shortened) -> `edge_audit.py` (sound just outside each cut), then `piece_words.py` -> `handcaps.py` for the captions. `take_pieces.py`, `piece_words.py` and `utterances.py` hear each piece alone, all in one run of the speech model (`kitpaths.whisper_many`). Afterwards, rebuild the captions and remap overlays from source times. `cdp_shot.py --light` forces the light colour scheme; without it, headless Chrome follows the Mac's dark mode.
 
 ## Delivery loudness
 `sfe.py render` brings every render to −14 LUFS / ≤ −1 dBTP itself (with `editor/tools/loudness.py`; the picture is copied untouched), so every version can be posted as it is. A render already within 1 LU of −14 is left alone. The clean proxy keeps the voice as cut: QA checks the untouched voice and the joins on it, and fails a render that isn't at delivery loudness. Never hand over a version that skipped this step (the render prints a WARNING if it did).

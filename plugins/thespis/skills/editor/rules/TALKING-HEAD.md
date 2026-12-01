@@ -9,14 +9,21 @@ The video's brief can override any visual or audio default here.
   on the line that makes the claim: the creator's own screenshot, number or result (the hits measured on 28 Nov all do
   this). Only real proof (`rules/CORE.md`, Facts). When the video makes a claim and the clips and pictures hold no proof
   of it, ask for it once in your notes, and render without it meanwhile.
-- **Calm by default:** one main shot of the creator, one picture at a time shown plainly, quiet captions. No collages,
-  meme stacks, charts or effects around the face, no zoom or shake for its own sake. More pictures don't make a better
-  video: one creator's measured hits (1.5M to 3.8M views) changed picture only every 16 to 30 s, and his busy edits did
-  far worse.
-- **Contents card** for a list or levels video (several numbered items, steps or levels): the list with each item's
-  time, on screen for the first 3 to 4 s ("100 views – 0:08", "1,000 views – 0:25", …), as a `cards` entry in the
-  timeline (`editor/README.md`), left-aligned, inside the safe zone, never touching the hook title or the face. The
-  times are the real output times of each item's first word, checked after the final cut. Only for those formats.
+- **Plain, not busy:** one main shot of the creator, pictures shown plainly, quiet captions. No collages, meme stacks,
+  charts or effects around the face, no zoom or shake for its own sake.
+- **Pace is the creator's:** how often something new appears differs by creator. One creator's measured hits (1.5M to
+  3.8M views) changed picture only every 16 to 30 s; Jay swipes off after 2 to 3 s of just his face (034, 035: "the
+  second biggest problem is the lack of engagement"). Their preferences say which; `sfe.py qa` (pace) lists every
+  stretch of face alone longer than their `face_alone_max` (default 6 s). Fill each with what's said (a picture,
+  B-roll, a punch-in), or say why it stays on the face (the hook line, an emotional line, the call to action).
+- **Show, don't label:** never a text label that only names a category or a type ("the aspiring founder", "1. …"), and
+  no contents card unless the creator asks for one (Jay, 035: "Why did you use it? This is really stupid"). Show the
+  thing: a real picture, or for types of people simple drawn figures (white with a round black outline, drawn in,
+  `editor/anim_lib.js`), from the least to the most as the list goes (035: a phone, a shipped box, a crown and a money
+  bag). A word on screen is fine where the creator points at it and the word is the content (the subjects of a degree).
+- **Many, not one:** a line naming a kind of thing (books, apps, courses, tools, cities) shows several real ones,
+  5 to 10 popping in one after another, never a single one (035: one book cover; "put more books, like five or ten
+  books, so it seems more appealing").
 - Captions and titles as in `rules/OUTPUT-DEFAULTS.md`: TikTok Sans 36pt Medium, white, black outline with rounded
   corners. Titles use the same font (size per video).
 - Colours: source footage unchanged; HDR is converted with the standard route only. Compare the SDR output by eye.
@@ -33,6 +40,8 @@ The video's brief can override any visual or audio default here.
   keep only the last complete version of the line.
 - Check every kept take for background sounds (a ringtone or notification shows as stepped horizontal tones in a
   spectrogram) and switch to another take of that line.
+- A line starts on its first word: a word or half word from another take just before it goes (035: a quiet "what"
+  before "But if you trust your gut" was "really weird"). `sfe.py qa` (words) flags an extra word at a cut.
 
 ## Long, unscripted takes: cut words, not just air
 - When there's no script and the talk runs long (a ramble, a story told off the cuff), or the creator asks for a
@@ -41,45 +50,33 @@ The video's brief can override any visual or audio default here.
   their OK. They can bring any of them back. Every kept sentence stays whole (`rules/CORE.md`, Speech integrity).
 - With a script, the script decides what's in; drop nothing without asking.
 
-## No dead space, natural flow
-The rule (Jay, 2026-11-28): **no dead space between takes, and the creator's natural flow inside one.** It has to
-sound like a conversation. In his words: "if I'm doing different takes, you have to remove all the dead space between
-them. But if I'm talking in a phrase and having a flow, and maybe between some words I have some dead space but it's in
-the flow of the same phrase, you can keep the dead space but that's a couple of milliseconds, don't overdo it."
-- **Between takes** (every cut where another take starts, or where words, a false start or a long silence were taken
-  out): no dead space at all. The two words meet at their edges.
-- **Inside one take** (a phrase said in one go): keep the rhythm. Short pauses between words stay exactly as said (up
-  to about 0.18 s); a longer one (a hesitation, a pause to think) is shortened to about 0.12 s, never removed. Cutting
-  every little pause makes him sound chopped (the 032 lesson). Breaths go, whole (never half a breath). Proven viral
-  talking heads do the same: measured on three with 1.5M to 3.8M views (28 Nov, the same measure as Thespis), pauses
-  inside a take were mostly 0.08 s and nine in ten under about 0.2 s, with none left at the cuts.
-- **Pace follows tone:** after a serious or emotional line, its natural pause inside the take stays, up to about
-  0.22 s (not shortened to 0.12 s), and it gets no jump cut in the middle. After a punchline, cut hard: the next line
-  starts right on the joke's last sound, even when it's the same take. Between takes, still no dead space.
-- **Cut exactly at the words**, never into them. Every cut sits at the word's real edge, read on both the broadband and
-  the 3.5 kHz envelope: keep each word's whole onset, final fricative or release (s, sh, f, th, t, k) and decay. Keep
-  pauses that sit inside a word or before a stop consonant (b/d/g/p/t/k closures). At a cut between takes, remove
-  everything else between the words, breaths and clicks included.
-- Too tight cuts swallow sounds ("followers" losing its s, "Okay" losing its O, "studying" heard as "thudding"); a cut
-  between takes left loose keeps 0.12–0.20 s that reads as dead space. The sweet spot is the word edge.
-- **Long vowel tails:** a sentence-final open vowel ("slow", "know") can trail off for 0.1–0.2 s at −30 to −55 dB.
-  End the cut once the tail is about 25 dB under the word (about −40 dB), not at the room floor.
-- A short low click 30–80 ms before a line's first word (a lip smack, about −40 dB, no voice) goes too, after checking
-  the word itself starts after it. Never drop a sound burst right before a line without checking it isn't the word's
-  first sound.
-- **Recipe:** line-level timeline → `editor/tools/widen_edges.py` → `editor/tools/flow_cut.py --preset natural` →
-  `editor/tools/release_fix.py` → check edges with `editor/tools/edge_audit.py`. Then word times from the kept pieces
-  (`editor/tools/piece_words.py`) and captions (`editor/tools/handcaps.py`). The natural preset cuts the joins between
-  takes like `tight` and keeps each take's own pauses (marked `pause_ok`, so the checks hold only the joins to zero). A
-  timeline cut too tight before is cut again from its lines (flow_cut reads them from the timeline's history).
+## No dead space
+The rule (Jay, 2026-12-01, video 035 v3 approved; it replaces the 28 Nov "natural flow" numbers): no dead space
+between takes, and only short pauses inside one. 035 v1 kept the pauses inside a take up to 0.18 s and trimmed the
+cuts to a quiet line 25 dB under the voice; it passed the old check and he found it "full of dead space… it messes up
+the whole flow of the video and makes it boring". He hears the quiet word tails, breaths and lip clicks at a cut and
+the little pauses inside a take. What he approved:
+- **Between takes:** the two words meet at their edges. Quiet tails, breaths and clicks go; keep each word's own low
+  start (an f, h, th: up to about 0.07 s) and its low ending (up to about 0.12 s, and the whole t/k/p release).
+- **Inside one take:** a pause over 0.10 s is shortened to about 0.06 s; shorter ones stay as said (cutting every
+  50 ms run made him sound chopped on 032). Breaths go, whole.
+- **Pace follows tone:** after a punchline, cut hard: the next line starts right on the joke's last sound.
+- **Cut exactly at the words**, never into them. Keep each word's whole onset, final fricative or release
+  (s, sh, f, th, t, k) and decay; keep pauses inside a word or before a stop consonant (b/d/g/p/t/k closures). Too
+  tight swallows sounds ("followers" losing its s, "studying" heard as "thudding", the -ing of "working" on 035).
+- **Recipe:** line-level timeline → `editor/tools/widen_edges.py` → `editor/tools/flow_cut.py --preset snappy` →
+  `editor/tools/release_fix.py` → `editor/tools/trim_joins.py` (every cut trimmed to the words, pauses inside a take
+  shortened; on 035 it gives the approved v3 cut) → check edges with `editor/tools/edge_audit.py`, and re-transcribe
+  every cut in short pieces (`editor/tools/take_pieces.py`) to hear that no word was clipped. Then word times from the
+  kept pieces (`editor/tools/piece_words.py`) and captions (`editor/tools/handcaps.py`). The creator's own room or
+  mic can need other levels (their preferences say so).
 - **The last word of the video:** speech recognition invents final words on short fragments, so never trust it for the
   final out-point. Read the 20 ms envelope for 0.6 s after every out-point; a burst above about −45 dB is speech until
   proven otherwise. The video ends once the last word has decayed to the room floor plus 30–50 ms.
-- `sfe.py qa` measures every version the way Thespis does (the voice alone, silence = 25 dB under the voice): at a
-  cut between takes every gap from 0.06 s counts, inside a take only a pause of 0.25 s or more (the cuts come from
-  `render_meta.json`: a piece marked `pause_ok` continues its take). It writes them to `dead-space.txt` next to the
-  render. Fix each the way it says before showing the version. Thespis measures it again when it lands. Soft word sounds
-  (an f, h or t release, a glottal stop between words) belong to the words and stay.
+- `sfe.py qa` measures every version the way Thespis does: on the voice alone, silence is 20 dB under the voice with
+  no hiss above 3.5 kHz (an s, f, th or a release there is the word), and any silent run of 0.12 s or more between two
+  words is dead space, at a cut or inside a take (035: v1 had 11, the approved v3 none). It writes them to
+  `dead-space.txt` next to the render. Fix each before showing the version; Thespis measures it again when it lands.
 - Copying a one-take original with separate takes: don't recreate its pauses; keep only pauses the creator actually
   made inside a take where they help the line, and ask first.
 
@@ -89,7 +86,8 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
 - Show as much of the original as possible; crop only what makes it unreadable at its size (a status bar, empty
   margins) and say so. Use the original file at native resolution, only scaled down; if the only copy is small or
   blurry, say so instead of upscaling it.
-- As large as fits inside the safe zone, eyes and captions clear, centred above the head by default.
+- As large as fits inside the safe zone, eyes and captions clear, centred above the head by default, and exactly where
+  the creator points when they point (below).
 - **Find the picture yourself:** when a line names something viewers could see (a person, a product, an app, a place,
   a headline, a result) and the creator gave no picture, search the web for a real one, the official source first, in
   the best quality there is, and log its URL in `sources.json`. Ask only when nothing real fits.
@@ -98,10 +96,14 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
 - X posts: capture with `editor/tools/cdp_shot.py` (a fresh, empty Chrome profile; never the creator's own), dark by
   default; keep the post whole and verbatim, with its URL recorded.
 - "This is my X" → show X's real content (the work itself), not just its header.
-- **Pointing:** when the creator points while naming things ("this one's dead… while this one…"), put each picture
-  small (about 370 px wide) on the side they point to, side by side while they talk about them. Don't cut away to full
-  screen. Find the side from the frames at the word. Keep them below the chin, above the captions (at least 16 px) and
-  left of x 950 (the like and comment buttons).
+- **Pointing:** wherever the creator points (up above their head, to a side, at one spot per item of a list), the
+  picture goes exactly there, just above the fingertip, small (about 300 px), and appears when the finger gets there.
+  Run `editor/tools/pointing.py` on the timeline once the cut is final, before placing anything: it lists every spot
+  with its time, place and words, and a box for its picture. Every spot gets its picture. Spots one after another (a
+  run) are a list: each item on its own spot, in the order he points, appearing as the finger reaches it, all staying
+  until the list's line ends (035: "uni" top right and "startup" top left; three founders right to left; three
+  subjects; v1 put them all in the middle, v2 drew the founders only later, on "person one/two/three", and both were
+  wrong). Don't cut away to full screen. Keep them inside the safe zone, the eyes clear, left of x 950.
 - **Proof of money:** payout or bank screenshots go in as they are, with only each payment's date and time blurred
   (amounts and payer names stay). When a line claims a sum, show all the payouts that back it together, small, above
   the head, from the number's word to the end of the line, not one screenshot flashed full screen. Note any mismatch
@@ -126,8 +128,15 @@ the flow of the same phrase, you can keep the dead space but that's a couple of 
   lean animation; keep the face alone for the hook line, emotional lines and the call to action.
 - The hook shows its promise: when it names a stake you can picture ("I'd shave my head publicly"), that picture is on
   screen during the hook, not only at the end. A short sound effect on that reveal only when the creator asks.
-- Everything the creator points at or names gets its picture there: scan the whole cut for pointing gestures, not only
-  the brief's notes. For an app on this Mac, take a native window screenshot (`screencapture -x -o -l<window id>`).
+- Everything the creator points at or names gets its picture there: every spot `editor/tools/pointing.py` lists, not
+  only the brief's notes. For an app on this Mac, take a native window screenshot (`screencapture -x -o -l<window id>`).
+- **Horizontal B-roll is shown whole**, with bars above and below (`"fit": "contain"`, the default for a horizontal
+  clip), never zoomed in to fill the frame (Jay, 035 v2: "you're too zoomed in in my b-roll"). A sped-up clip (it jumps
+  and flickers): only its calm stretches.
+- **Variety:** never a moment the creator's other videos already used, never the same clip twice in one video, and not
+  a place (a folder: Desk, Kitchen) that's in several of their recent videos when another clip fits (035: his desk
+  clips were in 6 of his last 10 videos, "used countless times"). `sfe.py qa` (variety) lists them. When nothing else
+  fits, use it and add the fresh shot to film to the video's shots list.
 - B-roll clips back to back switch on one exact frame, with no frame of the face between them.
 
 ## Copying a video

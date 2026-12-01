@@ -3,7 +3,7 @@
 Usage: python3 editor/tools/utterances.py videos/NNN/work   (expects raw16k.wav in that folder)
 Writes utterances.txt / utterances.json there. Whisper on a whole long file merges/drops repeated takes; this doesn't."""
 import subprocess, json, sys, os
-from kitpaths import FFMPEG as F, FFPROBE, WHISPER, MODEL
+from kitpaths import FFMPEG as F, FFPROBE, whisper_many, whisper_text
 W = sys.argv[1]
 wav = W + '/raw16k.wav'
 dur = float(subprocess.run([FFPROBE, '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav], capture_output=True, text=True).stdout)
@@ -20,10 +20,14 @@ for a, b in spans:
     if out and a - out[-1][1] < 0.2: out[-1][1] = b
     else: out.append([a, b])
 os.makedirs(W + '/utt', exist_ok=True); res = []
+wavs = []
+for i, (a, b) in enumerate(out):
+    u = f'{W}/utt/{i:03d}.wav'
+    subprocess.run([F, '-v', 'error', '-y', '-ss', f'{a:.3f}', '-to', f'{b:.3f}', '-i', wav, '-af', 'apad=pad_dur=0.3', u])
+    wavs.append(u)
+# each line alone, all in one run (editor/tools/kitpaths.py): one whisper per line took ~10 minutes on a 16-minute clip
+texts = [whisper_text(j) for j in whisper_many(wavs, extra=['-sns'])]
 with open(W + '/utterances.txt', 'w') as fo:
-    for i, (a, b) in enumerate(out):
-        u = f'{W}/utt/{i:03d}.wav'
-        subprocess.run([F, '-v', 'error', '-y', '-ss', f'{a:.3f}', '-to', f'{b:.3f}', '-i', wav, '-af', 'apad=pad_dur=0.3', u])
-        t = ' '.join(subprocess.run([WHISPER, '-m', MODEL, '-f', u, '-l', 'en', '-nt', '-np', '-sns'], capture_output=True, text=True).stdout.split())
-        res.append({'i': i, 't0': round(a, 3), 't1': round(b, 3), 'text': t}); fo.write(f'{i:03d} {a:7.2f}-{b:7.2f} {t}\n'); fo.flush()
+    for i, ((a, b), t) in enumerate(zip(out, texts)):
+        res.append({'i': i, 't0': round(a, 3), 't1': round(b, 3), 'text': t}); fo.write(f'{i:03d} {a:7.2f}-{b:7.2f} {t}\n')
 json.dump(res, open(W + '/utterances.json', 'w'), indent=1)

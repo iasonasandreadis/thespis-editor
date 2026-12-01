@@ -43,17 +43,34 @@
 1. Read the brief; inspect the clips and tools.
 2. If the brief asks for a plan, propose a short one (hook, takes, cuts, visual beats, audio, open questions) and wait.
    Otherwise make version 1.
-3. Build a reproducible timeline (`edit/timeline.json`) and render each version to `output/vN/`. Render drafts and tests
-   outside `output/` (for example `work/test/`), and build each version in a staging folder, then move the whole folder
-   into `output/`: Thespis shows every file that lands there as a version and measures it once.
+3. Build a reproducible timeline (`edit/timeline.json`). Render each version in a staging folder outside `output/`
+   (a copy of the timeline in `work/stage/`, rendered with `--version vN`, the next free number), check it, then
+   `sfe.py deliver work/stage/output/vN` moves it into `output/` (it refuses a version whose checks weren't run or
+   failed on dead space or flashes). Thespis shows every file that lands in `output/` as a version and measures it once.
+   Never move or edit a version's files by hand.
 4. Check cuts, words, fonts, colours, audio, layout and playback yourself before showing anything. Say what was
    measured and what wasn't checked. Run `sfe.py qa` on every version first: **dead space and flashes must both
-   pass.** Dead space lists every gap at a cut between takes and every long pause inside a take (also in
-   `dead-space.txt`): cut a gap between takes to the word edges, shorten a long pause in a take to about 0.12 s (the
-   short natural pauses inside a sentence stay: it has to sound like a conversation), and render again. Flashes lists any shot of one or two frames (the talking head between two B-roll clips or pictures): fix
-   that switch and render again. A version that fails either is never shown; if a gap can't go without cutting into
-   a word, say which one and why.
+   pass.** Dead space lists every silent stretch of 0.12 s or more between two words, at a cut or inside a take (also
+   in `dead-space.txt`): trim it the way `rules/TALKING-HEAD.md` (No dead space) says, and render again. Flashes lists
+   any shot of one or two frames (the talking head between two B-roll clips or pictures): fix that switch and render
+   again. A version that fails either is never shown; if a gap can't go without cutting into a word, say which one and
+   why. Then go through what qa lists under words (an extra word at a cut fails: listen and start the line on its
+   first word), pace (stretches of only the face) and variety (B-roll used before), and fix what applies.
 5. Keep `status.md` in the video's folder current (decisions, versions, what's left), so a new chat can carry on.
+
+## Speed (the creator waits for every version)
+Video 035 took two and a half hours for three versions: 13 full renders, 10 minutes waiting on speech recognition,
+and new scripts written for the video. Keep it short:
+- Start the transcription first and look at the clips while it runs. Run one speech job at a time (two at once slow
+  each other down).
+- Use the kit's tools and don't write new ones for a video: `take_pieces.py`, `piece_words.py`, `utterances.py` (each
+  hears every piece alone, in one run), `pointing.py` (where they point), `trim_joins.py` (dead space), `anim_lib.js`
+  (drawn figures, books, a calendar), `sfe.py deliver`. Change a tool only when it can't do what this video needs.
+- Get version 1 right instead of fast: before its first render, place a picture on every spot `pointing.py` lists,
+  read the brief and the creator's preferences against the plan once more (labels, how many pictures, which B-roll),
+  and check the frames of every picture and B-roll moment with `sfe.py frames`.
+- Look at frames before rendering again; collect every fix the checks and your own look turn up, apply them all, then
+  render once. A one-frame change or a picture's position doesn't need a test render first.
 
 ## Learning
 - Save a preference the creator states for future videos in `~/.thespis/editor/PREFERENCES.md`, with its scope, an

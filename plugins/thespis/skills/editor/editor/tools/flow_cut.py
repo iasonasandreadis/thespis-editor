@@ -22,7 +22,10 @@ Lite also reads a 3.5 kHz high-pass envelope: hiss more than 17 dB over that ban
 pause (17 dB: room tone sits 0-6 dB over the floor, fricatives 18-30 dB). Without it, 008 v4 cut the soft "s" of "studying" (-41..-50 dB broadband) and it sounded like "thudding".
 --preset tight (2026-11-10): zero dead space everywhere (cap and joins 0.03 s, no 40 ms decay guard) with the same
 high-band fricative/release guards and edge repair as lite. Too much for talking (Jay, 2026-11-28: it chops the flow).
---preset natural (Jay, 2026-11-28, the default for talking heads): "if I'm doing different takes, you have to remove all
+--preset snappy (Jay, 2026-12-01, video 035, the default for talking heads now): natural with pauses inside a take over
+0.10 s shortened to 0.06 s (v1 of 035, cut with natural, was "full of dead space… makes it boring"); then
+editor/tools/trim_joins.py trims every cut to the words. That made the v3 he approved.
+--preset natural (Jay, 2026-11-28, the default for talking heads until 1 Dec): "if I'm doing different takes, you have to remove all
 the dead space between them; if I'm talking in a phrase and having a flow… keep it, a couple of milliseconds, don't
 overdo it. It has to sound like a conversation." Joins between takes (another source, a jump, or speech removed in
 between) are cut like tight (0.03 s); inside one take the flow stays: pauses up to cap + MIN_SAVE (0.18 s) exactly as
@@ -31,12 +34,12 @@ spoken, longer ones shortened to 0.12 s (never removed), breaths out whole. Thos
 A timeline cut before (by `sfe.py tighten` or this tool) is cut again from its line-level segments (history).
 After it: captions, overlays remapped, render, QA.
 
-  python3 editor/tools/flow_cut.py videos/NNN/edit/timeline.json [--preset natural|lite|tight] [--cap 0.25] [--join 0.20] [--dry]
+  python3 editor/tools/flow_cut.py videos/NNN/edit/timeline.json [--preset snappy|natural|lite|tight] [--cap 0.25] [--join 0.20] [--dry]
 """
 import argparse, array, hashlib, json, math, os, re, subprocess, sys
 
 ap = argparse.ArgumentParser()
-ap.add_argument("timeline"); ap.add_argument("--preset", choices=["flow", "lite", "tight", "natural"], default="flow")
+ap.add_argument("timeline"); ap.add_argument("--preset", choices=["flow", "lite", "tight", "natural", "snappy"], default="flow")
 ap.add_argument("--cap", type=float); ap.add_argument("--sentence-cap", type=float); ap.add_argument("--join", type=float)
 ap.add_argument("--min-save", type=float); ap.add_argument("--dry", action="store_true")
 ap.add_argument("--hiss-db", type=float, help="absolute high-band hiss threshold instead of high floor + 17; 013 (2026-11-12): -60 "
@@ -52,9 +55,12 @@ P = {"flow": dict(cap=0.25, scap=0.25, join=0.20, min_save=0.12, trim=False, gua
      # pauses over ~90 ms removed) but with lite's high-band guards, so a soft s/f/th or a t/k release is never cut off
      "tight": dict(cap=0.03, scap=0.03, join=0.03, min_save=0.06, trim=True, guard=False, hf=True),
      # natural (2026-11-28): tight at the joins between takes, the creator's own rhythm inside a take
-     "natural": dict(cap=0.12, scap=0.12, join=0.03, min_save=0.06, trim=True, guard=False, hf=True)}[a.preset]
-NAT = a.preset == "natural"
-EDGES = a.preset in ("tight", "natural")  # tight's word-edge handling (quiet = floor + 14, sound attached to the cut)
+     "natural": dict(cap=0.12, scap=0.12, join=0.03, min_save=0.06, trim=True, guard=False, hf=True),
+     # snappy (2026-12-01, video 035 v3, approved; the default for talking heads): natural's joins, and pauses inside a
+     # take over 0.10 s shortened to 0.06 s. Then trim_joins.py trims every cut to the words.
+     "snappy": dict(cap=0.06, scap=0.06, join=0.03, min_save=0.04, trim=True, guard=False, hf=True)}[a.preset]
+NAT = a.preset in ("natural", "snappy")
+EDGES = a.preset in ("tight", "natural", "snappy")  # tight's word-edge handling (quiet = floor + 14, sound attached to the cut)
 HF = P["hf"]
 CAP = a.cap if a.cap is not None else P["cap"]
 SCAP = a.sentence_cap if a.sentence_cap is not None else (CAP if a.cap is not None and a.preset == "flow" else P["scap"])

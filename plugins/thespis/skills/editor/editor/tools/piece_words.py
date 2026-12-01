@@ -10,7 +10,7 @@ source time and clamped inside the segment. Writes the words-file format sfe.py 
 Run from the project root.
 """
 import argparse, json, os, subprocess, tempfile
-from kitpaths import FFMPEG, WHISPER, MODEL
+from kitpaths import FFMPEG, WHISPER, MODEL, whisper_many
 
 ap = argparse.ArgumentParser()
 ap.add_argument("timeline"); ap.add_argument("src"); ap.add_argument("out")
@@ -21,17 +21,26 @@ tl = json.load(open(a.timeline))
 source = tl["sources"][a.src]
 words = []
 with tempfile.TemporaryDirectory() as td:
-    for k, s in enumerate(x for x in tl["segments"] if x["src"] == a.src):
-        wav = os.path.join(td, f"p{k}.wav")
+    segs = [x for x in tl["segments"] if x["src"] == a.src]
+    wavs = []
+    for k, s in enumerate(segs):
+        wav = os.path.join(td, f"p{k:04d}.wav")
         subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", f"{s['in']:.3f}", "-t", f"{s['out'] - s['in']:.3f}",
                         "-i", source, "-ac", "1", "-ar", "16000",
                         "-af", "adelay=300|300,apad=pad_dur=0.3", wav], check=True)
-        cmd = [WHISPER, "-m", a.model, "-f", wav, "-l", "en", "-ml", "1", "-sow",
-               "-ojf", "-of", os.path.join(td, f"p{k}"), "-np"]
-        if a.prompt:
-            cmd += ["--prompt", a.prompt]
-        subprocess.run(cmd, check=True, capture_output=True)
-        js = json.load(open(os.path.join(td, f"p{k}.json")))
+        wavs.append(wav)
+    # each piece alone, all in one run (editor/tools/kitpaths.py)
+    results = whisper_many(wavs, extra=["-ml", "1", "-sow"], prompt=a.prompt or None) if a.model == MODEL else None
+    for k, s in enumerate(segs):
+        if results is not None:
+            js = results[k]
+        else:
+            cmd = [WHISPER, "-m", a.model, "-f", wavs[k], "-l", "en", "-ml", "1", "-sow",
+                   "-ojf", "-of", os.path.join(td, f"p{k}"), "-np"]
+            if a.prompt:
+                cmd += ["--prompt", a.prompt]
+            subprocess.run(cmd, check=True, capture_output=True)
+            js = json.load(open(os.path.join(td, f"p{k}.json")))
         for seg in js.get("transcription", []):
             txt = seg["text"].strip()
             if not txt or txt.startswith("["):

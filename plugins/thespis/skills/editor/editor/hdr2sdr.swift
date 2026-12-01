@@ -1,6 +1,6 @@
 // Apple-native HDR -> SDR conversion (AVFoundation / VideoToolbox tone mapping, as used for iPhone
 // "Most Compatible" style exports). Video only; mux the original audio afterwards with FFmpeg.
-// Build: swiftc -O editor/hdr2sdr.swift -o editor/bin/hdr2sdr
+// Build: swiftc -O -target arm64-apple-macos13.3 editor/hdr2sdr.swift -o editor/bin/hdr2sdr
 // Usage: hdr2sdr input.MOV output.mov [start_s duration_s]   -> ProRes 422, BT.709, source rotation kept
 import AVFoundation
 import Foundation

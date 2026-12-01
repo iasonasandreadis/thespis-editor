@@ -1,5 +1,5 @@
 // Face/eye boxes for sampled frames via Apple Vision (on-device).
-// Build: swiftc -O editor/facedetect.swift -o editor/bin/facedetect
+// Build: swiftc -O -target arm64-apple-macos13.3 editor/facedetect.swift -o editor/bin/facedetect
 // Usage: facedetect frame1.png frame2.png ...  -> one JSON object per line.
 // Coordinates are pixels with a top-left origin.
 import Foundation

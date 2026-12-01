@@ -5,7 +5,7 @@ Standard-library Python driving ffmpeg-full (libass/zscale), whisper.cpp and an
 Apple Vision face helper. One timeline JSON per video is the source of truth;
 renders are versioned and reproducible from it. See editor/README.md.
 """
-import argparse, array, datetime, difflib, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile
+import argparse, array, datetime, difflib, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, time
 from fractions import Fraction
 from pathlib import Path
 
@@ -709,6 +709,16 @@ def seg_crop(s):
     return f"crop={w}:{h}:{x}:{y},"
 
 
+def broll_fit(b, info, W, H):
+    """A B-roll clip's fit: its own "fit" when set; otherwise a horizontal clip in a vertical video is shown whole
+    ("contain", bars above and below), never zoomed in to fill the frame (Jay, 035 v2: "you're too zoomed in in my
+    b-roll"), and a vertical one fills it ("cover"). An optional "crop": [x, y, w, h] frames part of the clip first."""
+    if b.get("fit"):
+        return b["fit"]
+    dw, dh = (info.get("display_size") or [0, 0])[:2]
+    return "contain" if dw > dh and H > W and not b.get("crop") else "cover"
+
+
 def geom(W, H, fit):
     if fit == "contain":
         return (f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,"
@@ -730,8 +740,10 @@ def next_version(outroot):
     return f"v{n}"
 
 
-def build_render(tl, segs, fps, W, H, mode, work, clean=False):
-    """Returns (input args, filter script text, maps, color_mode)."""
+def build_render(tl, segs, fps, W, H, mode, work, clean=False, proxy=False):
+    """Returns (input args, filter script text, color_mode). proxy=True also makes [vproxy]/[aproxy]: the clean proxy
+    (talking head and voice only, 540x960) from the same decoded takes, so one pass writes both files (035: the takes
+    were decoded twice, once per file)."""
     srcinfo = {k: inspect_media(rel(p)) for k, p in tl["sources"].items()}
     main_dr = {i["video"]["dynamic_range"] for k, i in srcinfo.items() if any(s["src"] == k for s in segs)}
     want = tl.get("output", {}).get("color", CFG["output_defaults"]["color"])
@@ -773,11 +785,18 @@ def build_render(tl, segs, fps, W, H, mode, work, clean=False):
     # Back onto exact frame times: concat counts in microseconds, so after a few joins its frames sit a few us before
     # the frame grid. A B-roll clip that starts exactly on the grid then isn't there yet for that frame, and the
     # talking head shows through for one frame between two back-to-back clips (found 23 Nov at 37.17 s).
-    f.append(f"{''.join(vlab)}concat=n={len(segs)}:v=1:a=0,fps={fps}[vcat]")
-    f.append(f"{''.join(alab)}concat=n={len(segs)}:v=0:a=1[acat]")
-    if tl.get("audio", {}).get("mute_source") and not clean:  # skits whose only sound is the music (022)
-        f[-1] = f[-1][:-len("[acat]")] + "[acat_src]"
-        f.append("[acat_src]volume=0[acat]")
+    proxy = proxy and not clean
+    mute = bool(tl.get("audio", {}).get("mute_source")) and not clean  # skits whose only sound is the music (022)
+    f.append(f"{''.join(vlab)}concat=n={len(segs)}:v=1:a=0,fps={fps}[{'vcat_all' if proxy else 'vcat'}]")
+    f.append(f"{''.join(alab)}concat=n={len(segs)}:v=0:a=1[{'acat_all' if proxy or mute else 'acat'}]")
+    if proxy:
+        f.append("[vcat_all]split=2[vcat][vpx]")
+        f.append(f"[vpx]format={pix},{setparams(color)},scale=540:960[vproxy]")
+        f.append("[acat_all]asplit=2[" + ("acat_src" if mute else "acat") + "][aproxy]")
+        if mute:
+            f.append("[acat_src]volume=0[acat]")
+    elif mute:
+        f.append("[acat_all]volume=0[acat]")
     cur = "vcat"
     total = segs[-1]["out_end"]
     if not clean:
@@ -793,9 +812,10 @@ def build_render(tl, segs, fps, W, H, mode, work, clean=False):
             pre = 1 / fr if b["in"] >= 1 / fr else 0.0
             inputs += ["-ss", f"{b['in'] - pre:.6f}", "-t", f"{dur + pad + pre + 0.1:.6f}", "-i",
                        str(rel(tl["sources"][b["src"]]))]
-            conv = source_conversion(inspect_media(rel(tl["sources"][b["src"]]))["video"], color, f"B-roll {b['src']}")
+            binfo = inspect_media(rel(tl["sources"][b["src"]]))["video"]
+            conv = source_conversion(binfo, color, f"B-roll {b['src']}")
             f.append(f"[{n}:v]trim=duration={dur + pad + pre:.6f},setpts=PTS-STARTPTS,fps={fps}{conv},"
-                     f"{geom(W, H, b.get('fit', 'cover'))},format={pix},setpts=PTS+{g_s - pre:.6f}/TB[b{i}]")
+                     f"{seg_crop(b)}{geom(W, H, broll_fit(b, binfo, W, H))},format={pix},setpts=PTS+{g_s - pre:.6f}/TB[b{i}]")
             f.append(f"[{cur}][b{i}]overlay=eof_action=pass:enable='gte(t,{g_s - 0.5 / fr:.6f})*lt(t,{g_e - 0.5 / fr:.6f})'"
                      f"{':format=yuv420p10' if color == 'hlg' else ''}[vb{i}]")
             cur = f"vb{i}"
@@ -910,46 +930,46 @@ def cmd_render(args):
     level = None
     # The clean proxy first, then the render, brought to delivery loudness right away: the render is the last file
     # written, so Thespis (which takes a render left alone for 20 s as done) never measures it half made.
-    for clean in ([True, False] if not args.no_proxy else [False]):
-        inputs, graph, color = build_render(tl, segs, fps, W, H, args, work, clean=clean)
-        gfile = work / ("filter_clean.txt" if clean else "filter.txt")
-        gfile.write_text(graph + "\n")
-        if clean:
-            # low-res proxy without graphics, used for face/eye clearance checks
-            outp = od / f"{name}_{ver}_clean_proxy.mp4"
-            gfile.write_text(graph.replace("[vout]", "[vfull]") + ";\n[vfull]scale=540:960[vout]\n")
-            enc = ["-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p"] + CFG["encode"]["audio"]
-            maps = ["-map", "[vout]", "-map", "[aout]"]
-        else:
-            outp = od / f"{name}_{ver}.mp4"
-            key = ("draft_" if args.draft else "") + color
-            enc = CFG["encode"][key] + CFG["encode"]["audio"]
-            maps = ["-map", "[vout]", "-map", "[aout]"]
-        cmd = [FFMPEG, "-hide_banner", "-y", *inputs, "-/filter_complex", gfile.name, *maps, *enc,
-               *color_tags(color), "-r", str(fps), "-movflags", "+faststart", str(outp)]
-        (work / ("render_clean.sh" if clean else "render.sh")).write_text(
-            "#!/bin/sh\ncd \"$(dirname \"$0\")\"\n" + " ".join(_sh(c) for c in cmd) + "\n")
-        print(("proxy" if clean else "render"), "->", outp)
-        p = run(cmd, cwd=work, check=False)
-        (work / ("render_clean.log" if clean else "render.log")).write_text(p.stderr or "")
-        if p.returncode != 0:
-            sys.stderr.write((p.stderr or "")[-3000:])
-            raise SystemExit("render failed; see " + str(work / "render.log"))
-        outs["proxy" if clean else "main"] = outp
-        if not clean:
-            level = level_loudness(outp, work)
-            ok, sel = font_report(p.stderr, fonts)
-            print("fonts:", "OK" if ok else "CHECK FAILED", [s.get("postscript") for s in sel])
-            if not ok and (tl.get("captions", {}).get("items") or tl.get("hook")):
-                print("WARNING: font selection not verified; do not deliver until fixed.")
+    # One pass decodes the takes once and writes both files: the clean proxy (talking head and voice only, 540x960,
+    # for the face, dead-space and voice checks) and the render. The render is brought to delivery loudness right
+    # after, in place.
+    proxy = not args.no_proxy
+    inputs, graph, color = build_render(tl, segs, fps, W, H, args, work, proxy=proxy)
+    gfile = work / "filter.txt"
+    gfile.write_text(graph + "\n")
+    outp = od / f"{name}_{ver}.mp4"
+    key = ("draft_" if args.draft else "") + color
+    cmd = [FFMPEG, "-hide_banner", "-y", *inputs, "-/filter_complex", gfile.name]
+    if proxy:
+        outs["proxy"] = od / f"{name}_{ver}_clean_proxy.mp4"
+        cmd += ["-map", "[vproxy]", "-map", "[aproxy]", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p",
+                *CFG["encode"]["audio"], *color_tags(color), "-r", str(fps), "-movflags", "+faststart", str(outs["proxy"])]
+    cmd += ["-map", "[vout]", "-map", "[aout]", *CFG["encode"][key], *CFG["encode"]["audio"], *color_tags(color),
+            "-r", str(fps), "-movflags", "+faststart", str(outp)]
+    (work / "render.sh").write_text("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n" + " ".join(_sh(c) for c in cmd) + "\n")
+    print("render ->", outp)
+    started = time.time()
+    p = run(cmd, cwd=work, check=False)
+    (work / "render.log").write_text(p.stderr or "")
+    if p.returncode != 0:
+        sys.stderr.write((p.stderr or "")[-3000:])
+        raise SystemExit("render failed; see " + str(work / "render.log"))
+    outs["main"] = outp
+    level = level_loudness(outp, work)
+    ok, sel = font_report(p.stderr, fonts)
+    print("fonts:", "OK" if ok else "CHECK FAILED", [s.get("postscript") for s in sel])
+    if not ok and (tl.get("captions", {}).get("items") or tl.get("hook")):
+        print("WARNING: font selection not verified; do not deliver until fixed.")
+    print(f"rendered in {time.time() - started:.0f} s")
     (od / "captions.srt").write_text(build_srt(tl))
     shutil.copy(work / "captions.ass", od / "captions.ass")
     save_json(od / "timeline.snapshot.json", tl)
     save_json(od / "render_meta.json", {"version": ver, "created": now(), "fps": str(fps), "W": W, "H": H,
                                          "color": color, "draft": bool(args.draft), "segments": segs,
                                          "style": style_name(tl),
-                                         "fonts": fonts, "output": str(outs["main"]),
-                                         "clean_proxy": str(outs["proxy"]) if "proxy" in outs else None,
+                                         # file names inside the version folder, so the folder can be moved whole
+                                         "fonts": fonts, "output": outs["main"].name,
+                                         "clean_proxy": outs["proxy"].name if "proxy" in outs else None,
                                          "loudness": level})
     write_cutlist(tl, segs, od / "cutlist.md")
     print("done:", od)
@@ -984,11 +1004,14 @@ def write_cutlist(tl, segs, path):
 
 # ---------- QA ----------
 
-def pcm_env(path, start=None, dur=None, sr=48000, win_ms=5):
+def pcm_env(path, start=None, dur=None, sr=48000, win_ms=5, highpass=None):
     cmd = [FFMPEG, "-v", "error"]
     if start is not None:
         cmd += ["-ss", f"{start:.4f}", "-t", f"{dur:.4f}"]
-    cmd += ["-i", str(path), "-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"]
+    cmd += ["-i", str(path), "-vn"]
+    if highpass:  # the hiss band: s, sh, f, th and the t/k/p bursts are loud here while quiet overall
+        cmd += ["-af", f"highpass=f={highpass},highpass=f={highpass}"]
+    cmd += ["-ac", "1", "-ar", str(sr), "-f", "s16le", "-"]
     raw = subprocess.run(cmd, stdout=subprocess.PIPE, check=True).stdout
     a = array.array("h")
     a.frombytes(raw[: len(raw) // 2 * 2])
@@ -1095,20 +1118,28 @@ def measure_ass_boxes(tl, W, H, od):
     fps = 30
     total = max(c["end"] for c in items) + 0.2
     frames = [max(0, int((c["start"] + c["end"]) / 2 * fps)) for c in items]
-    sel = "+".join(f"eq(n\\,{n})" for n in sorted(set(frames)))
     # captions only: a title pinned for the whole video (026) would otherwise be measured as part of every caption box
     only = Path(od) / "work" / "captions_measure.ass"
     only.write_text("".join(l for l in ass.read_text().splitlines(True)
                             if not (l.startswith("Dialogue:") and l.split(",")[3].strip() in ("Hook", "Card"))))
     with tempfile.TemporaryDirectory() as td:
         # -fps_mode passthrough: FFmpeg 9 removed -vsync, which made this measurement fall back to the estimate (026)
-        r = subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}:d={total:.3f}",
-                            "-vf", f"ass=filename={only.name}:fontsdir=fonts,select='{sel}',format=gray", "-fps_mode", "passthrough",
-                            "-f", "image2", str(Path(td) / "%05d.png")], cwd=str(Path(od) / "work"), capture_output=True)
-        files = sorted(Path(td).glob("*.png"))
-        if r.returncode or len(files) != len(set(frames)):
-            return None
-        by_frame = dict(zip(sorted(set(frames)), files))
+        # In batches of 60 frames (035): a select expression with ~240 terms fails to parse and the check fell back to
+        # the centred estimate.
+        uniq, files = sorted(set(frames)), []
+        for b0 in range(0, len(uniq), 60):
+            part = uniq[b0:b0 + 60]
+            sel = "+".join(f"eq(n\\,{n})" for n in part)
+            bd = Path(td) / f"b{b0:05d}"
+            bd.mkdir()
+            r = subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}:d={total:.3f}",
+                                "-vf", f"ass=filename={only.name}:fontsdir=fonts,select='{sel}',format=gray", "-fps_mode", "passthrough",
+                                "-f", "image2", str(bd / "%05d.png")], cwd=str(Path(od) / "work"), capture_output=True)
+            got = sorted(bd.glob("*.png"))
+            if r.returncode or len(got) != len(part):
+                return None
+            files += got
+        by_frame = dict(zip(uniq, files))
         boxes = []
         for c, n in zip(items, frames):
             raw = subprocess.run([FFMPEG, "-v", "error", "-i", str(by_frame[n]), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
@@ -1320,23 +1351,142 @@ def join_assets(out_path, segs, dest):
              dest / f"join{k:02d}_{t:06.2f}s.png"])
 
 
-def check_words(tl, segs, out_path, words_by_src, tmp):
-    expected = []
+def check_words(tl, segs, heard, words_by_src):
+    """What the version says, against what it should say (2026-12-01, video 035: a quiet word from an older take was
+    left in front of "But if you trust your gut", and Jay found it "really weird"). `heard`: the words transcribed from
+    the voice of the render (the dead-space check's). What it should say: the line each segment's note names
+    ("L12: But if you trust your gut…"), or else the source words inside the kept segments, whichever matches better.
+    Extra words heard right at a cut (a word from another take, a false start) fail; other differences are listed to
+    listen to (speech recognition mishears too)."""
+    if not heard:
+        return {"status": "NOT CHECKED", "reason": "no words heard (no speech model, or no clean proxy)"}
+    norm = lambda w: re.sub(r"[^\w']", "", str(w).lower().replace("’", "'"))
+    # "all-in" and "all in", "full-time" and "full time" are the same words
+    got = [{**w, "w": part} for w in heard for part in re.split(r"[-–—]", str(w["w"])) if norm(part)]
+    from_src = [w["w"] for s in segs for w in words_by_src.get(s["src"], [])
+                if s["a_in"] <= (w["t0"] + w["t1"]) / 2 <= s["a_out"]]
+    lines, prev = [], None
     for s in segs:
-        for w in words_by_src.get(s["src"], []):
-            if s["a_in"] <= (w["t0"] + w["t1"]) / 2 <= s["a_out"]:
-                expected.append(w["w"])
-    if not CFG.get("whisper_model"):
-        return {"status": "NOT CHECKED", "reason": "no whisper model configured", "expected_words": len(expected)}
-    got = [w["w"] for w in transcribe(out_path, Path(tmp) / "re.json")["words"]]
-    norm = lambda ws: [re.sub(r"[^\w']", "", x.lower()) for x in ws]
-    sm = difflib.SequenceMatcher(a=norm(expected), b=norm(got), autojunk=False)
-    diffs = [(op, " ".join(expected[i1:i2]), " ".join(got[j1:j2])) for op, i1, i2, j1, j2 in sm.get_opcodes()
-             if op != "equal"]
-    return {"status": "NO ASR DIFFERENCES - not proof of intact words" if not diffs else "WARN",
-            "method": "re-transcribed render vs words inside kept segments",
-            "ratio": round(sm.ratio(), 3), "differences": diffs[:60],
-            "note": "Differences may be ASR noise; listen to each before treating as a cut error."}
+        n = (s.get("note") or "").strip()
+        if n and n != prev:
+            lines.append(re.sub(r"^\(?[A-Za-z]{0,4}\d+[a-z]?\)?[:.)]\s*", "", n))
+        prev = n
+    from_notes = re.sub(r"[-–—]", " ", " ".join(lines)).split()
+    from_src = re.sub(r"[-–—]", " ", " ".join(from_src)).split()
+    best, how, sm = None, "", None
+    for name, exp in (("the line in each segment's note", from_notes), ("the source words in the kept segments", from_src)):
+        if not exp:
+            continue
+        m = difflib.SequenceMatcher(a=[norm(x) for x in exp], b=[norm(w["w"]) for w in got], autojunk=False)
+        if best is None or m.ratio() > sm.ratio():
+            best, how, sm = exp, name, m
+    if best is None:
+        return {"status": "NOT CHECKED", "reason": "nothing to compare with (no segment notes or source words)"}
+    cuts = [float(x["out_start"]) for x in segs[1:]]
+    clock = lambda x: f"{int(x // 60)}:{x % 60:04.1f}"
+    fails, diffs = [], []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            continue
+        at = got[j1]["t0"] if j1 < len(got) else (got[-1]["t1"] if got else 0)
+        said = " ".join(w["w"] for w in got[j1:j2])
+        want = " ".join(best[i1:i2])
+        near_cut = any(abs(c - at) <= 0.35 or (j2 > j1 and abs(c - got[j2 - 1]["t1"]) <= 0.35) for c in cuts)
+        if op == "insert" and near_cut and j2 - j1 <= 3:
+            fails.append(f'extra "{said}" at {clock(at)}, right at a cut: a word from another take or a false start? '
+                         f'Start the line after it (listen first)')
+        elif op == "insert":
+            diffs.append(f'heard "{said}" at {clock(at)}, not in the line')
+        elif op == "delete":
+            diffs.append(f'"{want}" not heard near {clock(at)}: cut off, or misheard?')
+        else:
+            diffs.append(f'heard "{said}" for "{want}" at {clock(at)}')
+    return {"status": "FAIL" if fails else "WARN" if diffs else "PASS",
+            "method": f"the render's voice transcribed vs {how}", "ratio": round(sm.ratio(), 3),
+            "issues": fails + diffs[:30],
+            "note": "Listen to each before changing anything: speech recognition mishears names and quiet words."}
+
+
+def check_pace(tl, segs):
+    """Stretches with only the talking head on screen: no B-roll, picture, animation or card, and no punch-in starting
+    or ending (2026-11-30 and 12-01, videos 034 and 035: Jay swipes off on long stretches of just his face; "the second
+    biggest problem is the lack of engagement"). The longest allowed is the creator's "face_alone_max" (seconds) in
+    ~/.thespis/editor/config.json, else 6 s (rules/TALKING-HEAD.md, B-roll and visual pace). The hook line, an
+    emotional line and the call to action may stay on the face: say so when one is listed."""
+    total = segs[-1]["out_end"] if segs else 0
+    cover = sorted([(float(b["start"]), float(b["end"])) for b in tl.get("broll", [])]
+                   + [(float(o["start"]), float(o["end"])) for o in tl.get("overlays", [])]
+                   + [(float(k["start"]), float(k["end"])) for k in tl.get("cards") or []])
+    marks = sorted({round(x["out_start"], 2) for x in segs if x.get("crop")} | {round(x["out_end"], 2) for x in segs if x.get("crop")})
+    free, t = [], 0.0
+    for a, b in cover:
+        if a > t:
+            free.append((t, a))
+        t = max(t, b)
+    if t < total:
+        free.append((t, total))
+    stretches = []
+    for a, b in free:
+        cuts = [a] + [m for m in marks if a < m < b] + [b]
+        stretches += [(x, y) for x, y in zip(cuts, cuts[1:])]
+    try:
+        mine = json.loads(sfconfig.user_config_path().read_text()).get("face_alone_max")
+    except (OSError, ValueError):
+        mine = None
+    limit = float(mine) if isinstance(mine, (int, float)) and mine > 0 else 6.0
+    clock = lambda x: f"{int(x // 60)}:{x % 60:04.1f}"
+    long = [(a, b) for a, b in stretches if b - a > limit + 0.05]
+    return {"status": ("FAIL" if mine else "WARN") if long else "PASS",
+            "method": f"time with only the face on screen, at most {limit:g} s"
+                      f" ({'the creator' + chr(39) + 's face_alone_max' if mine else 'the default'})",
+            "longest_s": round(max((b - a for a, b in stretches), default=0), 2),
+            "issues": [f"{b - a:.1f} s of only the face, {clock(a)} to {clock(b)}: give it a picture, B-roll or a "
+                       "punch-in on what's said (or say why it stays on the face)" for a, b in long]}
+
+
+def check_variety(tl, vdir):
+    """B-roll the creator's other videos already used (2026-12-01, video 035: "you use the B-roll that I have used
+    countless times"; his desk clips were in 6 of his last 10 videos, though each single clip only in one or two). Lists
+    a moment used before, a clip in 3 or more videos, and a place (the clip's folder) in 3 or more of the last 10."""
+    vids = sorted(p for p in Path(vdir).parent.iterdir() if p.is_dir() and p.resolve() != Path(vdir).resolve()
+                  and re.match(r"\d+", p.name))[-10:] if Path(vdir).parent.is_dir() else []
+    used = []  # (video, clip path, place, in, out)
+    for d in vids:
+        snaps = sorted((d / "output").glob("v*/timeline.snapshot.json"), key=lambda p: int(re.sub(r"\D", "", p.parent.name) or 0))
+        if not snaps:
+            continue
+        try:
+            t = load_json(snaps[-1])
+        except (OSError, ValueError):
+            continue
+        for b in t.get("broll", []):
+            src = t.get("sources", {}).get(b.get("src"))
+            if not src or "/videos/" in str(rel(src)):  # a video's own clip, not the library
+                continue
+            path = Path(rel(src)).resolve()
+            used.append((d.name, path, path.parent.name, float(b.get("in", 0)), float(b.get("in", 0)) + float(b["end"]) - float(b["start"])))
+    issues = []
+    for b in tl.get("broll", []):
+        src = tl.get("sources", {}).get(b["src"])
+        if not src:
+            continue
+        path = Path(rel(src)).resolve()
+        if "/videos/" in str(path):
+            continue
+        a0, a1 = float(b.get("in", 0)), float(b.get("in", 0)) + float(b["end"]) - float(b["start"])
+        same = sorted({v for v, p, _, x0, x1 in used if p == path and x0 < a1 and a0 < x1})
+        clip = sorted({v for v, p, *_ in used if p == path})
+        place = sorted({v for v, _, pl, *_ in used if pl == path.parent.name})
+        name = f"{path.parent.name}/{path.name}"
+        if same:
+            issues.append(f"{name} from {a0:.1f} s: the same moment was in video {', '.join(same)}")
+        elif len(clip) >= 3:
+            issues.append(f"{name}: in {len(clip)} of the last videos ({', '.join(clip)})")
+        if len(place) >= 3:
+            issues.append(f"{path.parent.name}: B-roll from this place was in {len(place)} of the last {len(vids)} videos "
+                          f"({', '.join(place)}); viewers notice it coming back")
+    return {"status": "WARN" if issues else "PASS", "issues": sorted(set(issues)),
+            "method": f"B-roll in this version vs the last {len(vids)} videos' latest versions"}
 
 
 def check_censor(tl, segs):
@@ -1381,49 +1531,51 @@ def check_audio_untouched(tl, segs, out_path, proxy=None, leveled=False):
             "method": "10 ms RMS envelope, source vs output inside each kept segment (beep/mute/gain change would fail)" + note}
 
 
-DEAD_MIN, DEAD_UNDER, DEAD_STEP = 0.06, 25, 0.02  # the same measure Thespis uses (the app's main/deadspace.js)
-# Inside one take the creator's own rhythm stays (Jay, 2026-11-28: "keep the dead space but that's a couple of
-# milliseconds, don't overdo it… it has to sound like a conversation"): only a pause this long counts there. At a cut
-# between takes every gap from DEAD_MIN counts.
-FLOW_MAX = 0.25
+# Dead space (2026-12-01, video 035): v1 passed the old measure (silence 25 dB under the voice; at a cut from 0.06 s,
+# inside a take only from 0.25 s) and Jay found it "full of dead space… it makes it boring". He hears the quiet word
+# tails, breaths and clicks and the little pauses inside a take. Silence is now 20 dB under the voice with no hiss in
+# the 3.5 kHz band (an s, f, th or a t/k release there is the word, not a gap), and any silent run of 0.12 s or more
+# between two words is dead space, at a cut or inside a take. Measured on 035: v1 had 11 such gaps, the v3 he approved
+# none. The same measure as Thespis (the app's main/deadspace.js).
+DEAD_MIN, DEAD_UNDER, DEAD_HISS, DEAD_STEP = 0.12, 20, 20, 0.01
 
 
 def join_times(segs):
     """Output times of the cuts between takes: every cut except one inside a take, where only a pause was shortened
-    (the piece after it is pause_ok; flow_cut --preset natural marks those)."""
+    (the piece after it is pause_ok). They only say where a gap is; every gap counts."""
     return [float(b.get("out_start", 0)) for b in segs[1:] if not b.get("pause_ok")]
 
 
 def classify_gaps(gaps, joins):
-    """The gaps that are dead space: any gap at a cut between takes, and a pause of FLOW_MAX or more inside a take.
-    Without the cuts (joins None) every gap is treated as inside a take."""
-    out = []
-    for g in gaps or []:
-        at_join = joins is not None and any(g["at"] - 0.04 <= j <= g["at"] + g["len"] + 0.04 for j in joins)
-        if at_join or g["len"] >= FLOW_MAX - 1e-6:
-            out.append({**g, "where": "join" if at_join else "take"})
-    return out
+    """Labels each gap: at a cut between takes, or inside one take."""
+    return [{**g, "where": "join" if joins is not None and any(g["at"] - 0.04 <= j <= g["at"] + g["len"] + 0.04
+                                                                for j in joins) else "take"} for g in gaps or []]
 
 
-DEAD_ADVICE = ("At a cut between takes: cut it down to the word edges (keep every word whole: soft starts, final s/t/k, "
-               "a vowel tail until it's about 25 dB down). A long pause inside one take: shorten it to about 0.12 s. "
-               "Leave the short natural pauses inside a sentence as they were said: it has to sound like a conversation. "
-               "Change nothing else, and render the next version.\n")
+DEAD_ADVICE = ("Cut each one to the words (editor/tools/trim_joins.py does the cuts between takes and the pauses inside "
+               "a take), keeping every word whole: a soft start, a final s/t/k, the end of a vowel. Then check each cut "
+               "you changed by re-transcribing it, and render the next version.\n")
 
 
-def find_gaps(env, words, step=DEAD_STEP, min_len=DEAD_MIN, under=DEAD_UNDER):
+def find_gaps(env, words, step=DEAD_STEP, min_len=DEAD_MIN, under=DEAD_UNDER, hiss=None, hiss_over=DEAD_HISS):
     """Silent runs between words: silence is sound more than `under` dB below the voice (the voice = the 75th
-    percentile of the audible windows), so a word's fading tail still counts as the word. None when it can't tell."""
+    percentile of the audible windows) and, with `hiss` (the 3.5 kHz band's levels), nothing in that band more than
+    `hiss_over` dB over its floor. None when it can't tell."""
     loud = sorted(x for x in env if x > -60)
     if len(env) < 10 or len(words) < 2 or len(loud) < 10:
         return None
     quiet = loud[int(len(loud) * 0.75)] - under
+    hthr = None
+    if hiss:
+        hs = sorted(hiss)
+        hthr = hs[len(hs) // 20] + hiss_over
     first, last = words[0]["t0"], words[-1]["t1"]
     bare = lambda t: re.sub(r"[^\w'’]+", "", str(t))
     out, a = [], None
     for k, db in enumerate(env + [0.0]):
         t = k * step
-        if db < quiet and k < len(env):
+        silent = k < len(env) and db < quiet and (hthr is None or k >= len(hiss) or hiss[k] < hthr)
+        if silent:
             a = t if a is None else a
             continue
         if a is not None and t - a >= min_len - 1e-6 and a > first and t < last:
@@ -1438,15 +1590,14 @@ def find_gaps(env, words, step=DEAD_STEP, min_len=DEAD_MIN, under=DEAD_UNDER):
 
 def gap_lines(gaps):
     clock = lambda x: f"{int(x // 60)}:{x % 60:04.1f}"
-    where = {"join": " (a cut between takes)", "take": " (a long pause inside one take)"}
+    where = {"join": " (a cut between takes)", "take": " (a pause inside one take)"}
     return [f'{g["len"]:.2f} s at {clock(g["at"])}, between "{g["after"]}" and "{g["before"]}"{where.get(g.get("where"), "")}'
             for g in gaps]
 
 
 def check_dead_space(tl, out_path, proxy, version_dir, tmp, segs=None):
-    """Dead space, measured on the voice alone (the clean proxy has no music or sound effects): any gap at a cut between
-    takes, a long pause inside one (render_meta segments say where the cuts are). Writes dead-space.txt next to the
-    render, in the same words Thespis uses."""
+    """Dead space, measured on the voice alone (the clean proxy has no music or sound effects). Writes dead-space.txt
+    next to the render, in the same words Thespis uses. Also returns the words it heard, for the words check."""
     media = proxy if proxy and Path(proxy).exists() else None
     if not media:
         if tl.get("music") or tl.get("sfx"):
@@ -1455,11 +1606,9 @@ def check_dead_space(tl, out_path, proxy, version_dir, tmp, segs=None):
     if not CFG.get("whisper_model"):
         return {"status": "NOT CHECKED", "reason": "no speech model configured"}
     words = transcribe(media, Path(tmp) / "dead_space_words.json")["words"]
-    with tempfile.TemporaryDirectory() as td:
-        wav = Path(td) / "v.wav"
-        run([FFMPEG, "-v", "error", "-i", media, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav])
-        env = pcm_env(wav, sr=16000, win_ms=int(DEAD_STEP * 1000))
-    gaps = find_gaps(env, words)
+    env = pcm_env(media, sr=16000, win_ms=int(DEAD_STEP * 1000))
+    hiss = pcm_env(media, sr=32000, win_ms=int(DEAD_STEP * 1000), highpass=3500)
+    gaps = find_gaps(env, words, hiss=hiss)
     if gaps is not None:
         gaps = classify_gaps(gaps, join_times(segs) if segs else None)
     name = Path(out_path).name
@@ -1473,9 +1622,10 @@ def check_dead_space(tl, out_path, proxy, version_dir, tmp, segs=None):
     (Path(version_dir) / "dead-space.txt").write_text(note)
     return {"status": "NOT CHECKED" if gaps is None else "FAIL" if gaps else "PASS",
             "method": f"words + loudness every {int(DEAD_STEP * 1000)} ms on the voice; silence {DEAD_UNDER} dB under the "
-                      f"voice; gaps from {DEAD_MIN} s at a cut between takes, from {FLOW_MAX} s inside a take (the same "
-                      f"measure as Thespis)",
-            "gaps": gaps or [], "total_s": round(sum(g["len"] for g in gaps or []), 2), "issues": gap_lines(gaps or [])}
+                      f"voice with no hiss above 3.5 kHz; any silent run from {DEAD_MIN} s between two words, at a cut or "
+                      f"inside a take (the same measure as Thespis)",
+            "gaps": gaps or [], "total_s": round(sum(g["len"] for g in gaps or []), 2), "issues": gap_lines(gaps or []),
+            "_words": words}
 
 
 def check_flashes(out_path, fps):
@@ -1502,6 +1652,9 @@ def cmd_qa(args):
     tl = load_json(rel(args.timeline))
     od = Path(rel(args.render)).resolve().parent
     meta = load_json(od / "render_meta.json")
+    # file names in render_meta are inside the version folder (older renders: full paths)
+    within = lambda v: str(v if Path(v).is_absolute() else od / v) if v else None
+    meta["output"], meta["clean_proxy"] = within(meta["output"]), within(meta.get("clean_proxy"))
     W, H = meta["W"], meta["H"]
     segs = meta["segments"]
     out_path = Path(meta["output"])
@@ -1543,7 +1696,11 @@ def cmd_qa(args):
     rep["audio_untouched"] = check_audio_untouched(tl, segs, out_path, meta.get("clean_proxy"), leveled)
     with tempfile.TemporaryDirectory() as td:
         rep["dead_space"] = check_dead_space(tl, out_path, meta.get("clean_proxy"), od, td, segs)
+    heard = rep["dead_space"].pop("_words", None)
     rep["flashes"] = check_flashes(out_path, meta["fps"])
+    rep["pace"] = check_pace(tl, segs)
+    vd = video_of(od.parent)  # also for a version built in work/
+    rep["variety"] = check_variety(tl, vd) if vd else {"status": "NOT CHECKED", "reason": "can't tell which video this is"}
     src_floor = min(pct(pcm_env(rel(p), win_ms=5), 0.05) for k, p in tl["sources"].items()
                     if any(s["src"] == k for s in segs))
     rep["joins"] = check_joins(voice_path, segs, words_by_src, source_floor_db=src_floor)
@@ -1577,8 +1734,9 @@ def cmd_qa(args):
         rep["faces"] = check_faces(proxy, boxes, W, H, args.face_fps, td) if proxy else \
             {"status": "NOT CHECKED", "reason": "no clean proxy"}
         rep["color"] = check_color(tl, segs, out_path, meta, td, W, H)
-        rep["words"] = check_words(tl, segs, out_path, words_by_src, td) if args.retranscribe else \
-            {"status": "NOT CHECKED", "reason": "run with --retranscribe"}
+        if heard is None and args.retranscribe:
+            heard = transcribe(out_path, Path(td) / "re.json")["words"]
+        rep["words"] = check_words(tl, segs, heard, words_by_src)
     rep["color"]["comparison_stills"] = comparison_sheet(tl, segs, out_path, meta, qd / "stills", W, H)
     rep["color"]["note"] = ("Numeric drift check. Stills show encoded signal values and are not tone-mapped HDR "
                             "views; judge appearance on the phone.")
@@ -1599,8 +1757,8 @@ def cmd_qa(args):
                           "phone playback / CapCut import", "platform UI on each app", "factual claims and evidence"]
     save_json(qd / "report.json", rep)
     lines = [f"# QA report {od.name}", "", f"Render: `{out_path}`", ""]
-    for key in ("dead_space", "flashes", "format", "decode", "fonts", "censor", "audio_untouched", "joins", "loudness",
-                "layout", "faces", "color", "words"):
+    for key in ("dead_space", "flashes", "words", "pace", "variety", "format", "decode", "fonts", "censor",
+                "audio_untouched", "joins", "loudness", "layout", "faces", "color"):
         r = rep[key]
         lines.append(f"- **{key}**: {r.get('status')} {('- ' + r['method']) if r.get('method') else ''}")
         for i in (r.get("issues") or [])[:10] if isinstance(r.get("issues"), list) else []:
@@ -1621,6 +1779,51 @@ def cmd_qa(args):
               "- **NOT CHECKED**: " + "; ".join(rep["not_checked"]), ""]
     (qd / "report.md").write_text("\n".join(lines))
     print("\n".join(lines))
+
+
+def video_of(path):
+    """The video's folder for a path inside it: the folder holding work/ for a staged version (videos/NNN/work/stage/
+    output/v2), else the one inside videos/, else the one holding output/."""
+    p = Path(path).resolve()
+    for q in [p, *p.parents]:
+        if q.name == "work" and any((q.parent / x).exists() for x in ("input", "edit", "brief.md")):
+            return q.parent
+    for q in [p, *p.parents]:
+        if q.parent.name == "videos":
+            return q
+    for q in [p, *p.parents]:
+        if (q / "output").is_dir() and q.name != "work":
+            return q
+    return None
+
+
+def cmd_deliver(args):
+    """Moves a version built and checked in a staging folder (like videos/NNN/work/stage/output/v2) into the video's
+    output folder, where Thespis shows it. Refuses a version whose checks weren't run or failed on dead space or
+    flashes. Its dead-space.txt moves into qa/, so Thespis writes its own."""
+    src = Path(rel(args.staged)).resolve()
+    if not (src / "render_meta.json").is_file() or not load_json(src / "render_meta.json").get("segments"):
+        raise SystemExit(f"{src} has no render_meta.json: render it with sfe.py render first.")
+    vdir = video_of(src.parent)
+    if vdir is None:
+        raise SystemExit("Can't tell which video this is: build the version in the video's work/ folder.")
+    dest = vdir / "output" / src.name
+    if dest.exists():
+        raise SystemExit(f"{dest} exists already: render the staged version as the next free number (--version).")
+    rep_ = src / "qa" / "report.json"
+    if not args.force:
+        if not rep_.is_file():
+            raise SystemExit("Run sfe.py qa on it first: a version is checked before the creator sees it.")
+        r = load_json(rep_)
+        bad = [k for k in ("dead_space", "flashes") if (r.get(k) or {}).get("status") == "FAIL"]
+        if bad:
+            raise SystemExit(f"Not delivered: {' and '.join(bad).replace('_', ' ')} failed (qa/report.md). Fix and render again.")
+    if (src / "dead-space.txt").exists():
+        (src / "qa").mkdir(exist_ok=True)
+        os.replace(src / "dead-space.txt", src / "qa" / "dead-space.mine.txt")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dest))
+    print("delivered ->", dest)
 
 
 # ---------- assets ----------
@@ -1730,6 +1933,8 @@ def main():
     p = sp.add_parser("qa"); p.add_argument("timeline"); p.add_argument("render")
     p.add_argument("--retranscribe", action="store_true"); p.add_argument("--face-fps", type=float, default=4)
     p.set_defaults(f=cmd_qa)
+    p = sp.add_parser("deliver"); p.add_argument("staged"); p.add_argument("--force", action="store_true")
+    p.set_defaults(f=cmd_deliver)
     p = sp.add_parser("shot"); p.add_argument("url"); p.add_argument("--out", required=True)
     p.add_argument("--video", required=True); p.add_argument("--width", type=int, default=600)
     p.add_argument("--height", type=int, default=900); p.add_argument("--scale", type=float, default=2)

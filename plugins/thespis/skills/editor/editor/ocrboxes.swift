@@ -1,5 +1,5 @@
 // Apple Vision OCR: print pixel boxes (top-left origin) for each recognised line, and for a phrase if given.
-// Build: swiftc -O editor/ocrboxes.swift -o editor/bin/ocrboxes
+// Build: swiftc -O -target arm64-apple-macos13.3 editor/ocrboxes.swift -o editor/bin/ocrboxes
 // Usage: ocrboxes image.png ["phrase to locate"]   -> JSON lines {"text", "box":[x,y,w,h]} / {"phrase", "boxes":[...]}
 import Foundation
 import Vision

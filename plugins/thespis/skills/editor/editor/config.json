@@ -63,21 +63,18 @@
     "right_clear_from_y": 960
   },
   "encode": {
+    "_sdr_note": "veryfast at CRF 16 (2026-12-01): the same picture as slow at CRF 17 (SSIM 0.9886 vs 0.9890 against a near-lossless render of 035), 2.3 times faster: the slow encoder was most of every render's time",
     "sdr": [
       "-c:v",
       "libx264",
       "-preset",
-      "slow",
+      "veryfast",
       "-crf",
-      "17",
+      "16",
       "-pix_fmt",
       "yuv420p",
       "-profile:v",
-      "high",
-      "-tune",
-      "film",
-      "-aq-mode",
-      "3"
+      "high"
     ],
     "hlg": [
       "-c:v",

@@ -18,4 +18,6 @@ A video's brief can override style choices.
 - **Output:** 1080×1920, 30 fps, H.264 SDR BT.709, AAC. HDR sources (iPhone HLG, PQ) go through the standard ffmpeg route
   (zscale to linear light at npl=100, Hable, BT.709). If the conversion isn't possible, say so rather than mislabel HDR as
   SDR. Verify the file's metadata.
-- **Fit:** other aspect ratios fill 9:16 by scaling and centre-cropping; flag clipped content and propose a reframe.
+- **Fit:** the creator's own talking footage fills 9:16 (scaled and centre-cropped; flag clipped content and propose a
+  reframe). Horizontal B-roll is shown whole, with bars above and below (`"fit": "contain"`, the default for a
+  horizontal B-roll clip), never zoomed in to fill the frame (Jay, 035: "too zoomed in").
