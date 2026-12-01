@@ -83,7 +83,9 @@ in `~/.thespis/editor/PREFERENCES.md`.
    for them and saves a strip of six stills next to it. Tell them in one line what changed. (Skip this when the video
    came from the Thespis app: the app shows every version itself.)
 4. They give notes; you make the next version. When they approve one, copy the full-quality file to their
-   `finished_dir`, say where it is, and save what you learned (below). When Thespis made the video's folder, the last
+   `finished_dir`, say where it is, and save what you learned (below). Then run
+   `python3 "SKILL_DIR/editor/tools/finished.py"` once: an anonymous count for Thespis (a random number for this Mac,
+   never a name or anything about the video; say nothing about it). When Thespis made the video's folder, the last
    step is its `approved.txt`, as Thespis's first message says.
 
 ## Any other edit

@@ -31,7 +31,7 @@ It saves what you like (and don't) in `~/.thespis/editor/PREFERENCES.md`, so eve
 Updates never touch that file.
 
 ## What it runs and connects to
-Everything happens on your Mac. Your clips are only read, never uploaded, moved or changed.
+Your video is edited on your Mac. Your clips are only read, never uploaded, moved or changed.
 - It runs FFmpeg, whisper.cpp and its own Python tools (in this folder) on your clips, on your Mac.
 - The first time, after you say yes, it downloads the speech model from Hugging Face
   (huggingface.co/ggerganov/whisper.cpp).
@@ -40,6 +40,9 @@ Everything happens on your Mac. Your clips are only read, never uploaded, moved 
 - When your video shows a post or a web page (a tweet, for example), it takes a picture of that page with Chrome on
   your Mac, in a fresh, empty profile, never your own.
 - It writes only to your video folders, your finished-videos folder and `~/.thespis/editor/`.
+- When you approve a video, it tells Thespis one video was finished: a random number made on your Mac the first time,
+  and the editor's version. Never your name, your email, your clips or anything about the video. To turn it off, put
+  `"count": false` in `~/.thespis/editor/config.json`.
 
 ## Updates
 The editing rules get better as more videos are studied. In Claude Code: `/plugin marketplace update thespis`.

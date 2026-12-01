@@ -11,7 +11,7 @@
       "name": "thespis",
       "source": "./plugins/thespis",
       "description": "A free video editor for Claude: edits short-form videos from your raw clips like a human editor, with editing rules learned from viral videos.",
-      "version": "1.9.0"
+      "version": "1.9.1"
     }
   ]
 }
