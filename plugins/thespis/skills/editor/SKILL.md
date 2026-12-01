@@ -18,6 +18,11 @@ their video, never the names of tools, commands, file formats or measurements (n
 If you are not a Claude Opus model, tell the creator in one line, once: "For the best edits, switch to Opus in the model
 menu (or type /model), at High effort. Max is for a hard edit: it uses about 3.5 times more of your plan." Then carry on.
 
+Once per Mac, when `~/.thespis/editor/MODE_TIP` doesn't exist: tell the creator in one line that you can work
+without them approving every step: pick Auto in the mode menu under the message box (or press Cmd+Shift+M; in
+Terminal, press Shift+Tab until it says auto mode), and you'll only stop for something risky. Then create that file
+(`touch ~/.thespis/editor/MODE_TIP`). If they say there's no Auto in their menu, leave it. Never turn it on yourself.
+
 Run `python3 "SKILL_DIR/editor/tools/version_check.py"` once (it looks at most once a day and takes a moment). If it
 prints a line, tell the creator in one sentence that a newer version of the editor is out and offer to update it. On
 their yes, run `claude plugin update thespis@thespis`; if that command isn't there, tell them: type /plugin, open
