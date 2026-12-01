@@ -21,11 +21,13 @@ The video's brief can override any visual or audio default here.
   usual):** in his 8 talking hits something changes about every 2 to 4 s (a cut between lines, a picture popping in,
   the next item), where he uses pictures the face is alone about 3 to 6 s between them and never past 8 s, and the
   first word starts within 0.12 s. None zooms or punches in: the changes come from what's said, not from the camera.
-- **Show, don't label:** never a text label that only names a category or a type ("the aspiring founder", "1. …"), and
-  no contents card unless the creator asks for one (Jay, 035: "Why did you use it? This is really stupid"). Show the
+- **Show, don't label:** never a text label naming a type of person or a category ("the aspiring founder"), and no
+  contents card unless the creator asks for one (Jay, 035: "Why did you use it? This is really stupid"). Show the
   thing: a real picture, or for types of people simple drawn figures (white with a round black outline, drawn in,
-  `editor/anim_lib.js`), from the least to the most as the list goes (035: a phone, a shipped box, a crown and a money
-  bag). A word on screen is fine where the creator points at it and the word is the content (the subjects of a degree).
+  `editor/tools/scenes.py`), from the least to the most as the list goes (035: a phone, a shipped box, a crown and a
+  money bag). Words on screen are fine where they are the content: in a list video, each item's number and name pops
+  up on its word ("1. Quality time", in the caption look, with its picture; Jay, 1 Dec, the way Martin Wang does it),
+  and a word the creator points at (the subjects of a degree).
 - **Many, not one:** a line naming a kind of thing (books, apps, courses, tools, cities) shows several real ones,
   5 to 10 popping in one after another, never a single one (035: one book cover; "put more books, like five or ten
   books, so it seems more appealing").
