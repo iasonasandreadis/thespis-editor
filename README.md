@@ -40,12 +40,24 @@ Your video is edited on your Mac. Your clips are only read, never uploaded, move
 - When your video shows a post or a web page (a tweet, for example), it takes a picture of that page with Chrome on
   your Mac, in a fresh, empty profile, never your own.
 - It writes only to your video folders, your finished-videos folder and `~/.thespis/editor/`.
+- Once a day at most, it reads the editor's version number on GitHub to see whether a newer one is out (nothing about
+  you or your videos is sent). To turn it off, put `"update_check": false` in `~/.thespis/editor/config.json`.
 - When you approve a video, it tells Thespis one video was finished: a random number made on your Mac the first time,
   and the editor's version. Never your name, your email, your clips or anything about the video. To turn it off, put
   `"count": false` in `~/.thespis/editor/config.json`.
 
 ## Updates
-The editing rules get better as more videos are studied. In Claude Code: `/plugin marketplace update thespis`.
+The editor gets better as more videos are studied. Claude Code only updates plugins from Anthropic's own directory by
+itself, so turn on updates for this one once:
+
+1. In Claude Code, type `/plugin` and press Enter.
+2. Open the **Marketplaces** tab and choose **thespis**.
+3. Turn on **auto-update**.
+
+Claude Code then checks for a new version a few minutes into each session, and it works from your next chat. To update
+by hand instead, run `claude plugin update thespis@thespis` in Terminal (or `/plugin`, **Installed**, **thespis**,
+**Update now**). Without either, the editor tells you when a new version is out. If you use the Thespis app, it keeps
+the editor up to date for you.
 
 ## Licences
 - The editor: free to use for editing your own videos, including videos you make money from. No copying, sharing,

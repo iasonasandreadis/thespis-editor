@@ -1,12 +1,13 @@
 {
   "name": "thespis",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "A free video editor for Claude: edits short-form videos from your raw clips like a human editor, with editing rules learned from viral videos.",
   "author": {
     "name": "Thespis"
   },
   "license": "SEE LICENSE IN LICENSE.md",
   "homepage": "https://getthespis.com",
+  "repository": "https://github.com/iasonasandreadis/thespis-editor",
   "keywords": [
     "video",
     "editing",

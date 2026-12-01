@@ -18,6 +18,12 @@ their video, never the names of tools, commands, file formats or measurements (n
 If you are not a Claude Opus model, tell the creator in one line, once: "For the best edits, switch to Opus in the model
 menu (or type /model), at High effort. Max is for a hard edit: it uses about 3.5 times more of your plan." Then carry on.
 
+Run `python3 "SKILL_DIR/editor/tools/version_check.py"` once (it looks at most once a day and takes a moment). If it
+prints a line, tell the creator in one sentence that a newer version of the editor is out and offer to update it. On
+their yes, run `claude plugin update thespis@thespis`; if that command isn't there, tell them: type /plugin, open
+Installed, choose thespis, then Update now. The new version works from their next chat. Then carry on with what
+they asked.
+
 ## The first time (Jay, 28 Nov: "so that anyone would know how to use it")
 When `~/.thespis/editor/WELCOMED` doesn't exist, the creator has never used you before (even if they have used Thespis).
 Start your first reply with this guide, in plain words, then create that file (`mkdir -p ~/.thespis/editor && touch
@@ -42,6 +48,9 @@ The guide, in your own words but with all of it, as short lines:
   you ask for once, I do in every next video.
 - The first time only, I check your Mac for the editing tools and ask a few quick questions. I never install anything
   without asking.
+- **Updates:** I get better as more videos are studied. To get each new version by itself, type /plugin, open
+  Marketplaces, choose thespis and turn on auto-update (the Thespis app does this for you). Until then, I tell you
+  when a new one is out.
 
 ## When they type only /editor (Jay, 29 Nov: "if I press /editor, it tells me how to use it and what it can do")
 When the message is just /editor, with no clips and no request, and it isn't the first time (that one gets the whole
