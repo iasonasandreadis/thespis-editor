@@ -181,10 +181,14 @@ the little pauses inside a take. What he approved:
 - Delivery loudness: every version leaves at −14 LUFS integrated, at most −1 dBTP. `sfe.py render` does it itself
   (picture copied untouched); a quiet take (the mic far from the mouth) is raised by it, never handed over quiet.
   A render already within 1 LU of −14 (music supplied "as it is", say) is left alone.
-- **Sound effects,** only when the creator asks or their preferences say so: subtle one-shots from `assets/sfx`
-  (`pop.wav` when a picture or card appears, `tick.wav` on a list item), about 24 dB under the voice (`sfx` in the
-  timeline, `editor/README.md`), two or three in a short video, never more than one every few seconds. No whooshes,
-  swipes or risers: things appear, they don't fly in. The creator's own sound files come first when they give some.
+- **Sound effects,** only when the creator asks or their preferences say so: subtle one-shots from the library in
+  `assets/sfx` (`assets/sfx/SOUNDS.md` lists each one, what it is and when it fits): `pop.wav` when a picture or card
+  appears, `tick.wav` on a list item, a shutter on a screenshot, a click on a button pressed in a screen recording,
+  the coin or the register on money shown. Every file is at the same level, so the default `gain_db` of −24 keeps each
+  one the same quiet step under the voice (`sfx` in the timeline, `editor/README.md`); two or three in a short video,
+  never more than one every few seconds, on the frame the thing happens, never over a word's first syllable. No
+  whooshes, swipes, risers or hits unless the creator asks for them or the video being copied uses them: things
+  appear, they don't fly in. The creator's own sound files come first when they give some.
 - Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
   lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
   continuous speech, energetic only when asked. Never covering words. Not by default.

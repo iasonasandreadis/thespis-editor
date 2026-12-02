@@ -64,7 +64,7 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 - `cards`: text blocks that stay on screen, like a list video's contents with times, in the title's font and outline. One line per
   item; `align` "left" (with `x`, default 140) or centred; `y_top` (default 420), `size` (default 56), optional `highlight` and
   `fade_in_ms`. QA checks them against the safe zone and the face like titles.
-- `sfx`: subtle one-shots mixed under the voice (`assets/sfx/pop.wav`, `tick.wav`, or the creator's own), `at` in output seconds,
+- `sfx`: subtle one-shots mixed under the voice (the library in `assets/sfx`, listed in `assets/sfx/SOUNDS.md`, or the creator's own), `at` in output seconds,
   `gain_db` (default −24). Never in the clean proxy, so the voice, joins and dead space are still checked on the voice alone.
 - `music`: `{"file", "gain_db": -20, "duck": true, "fade_out": 1.0, "license": "..."}` — sidechain-ducked under voice. Only when the brief asks.
 - Animation: only optional overlay `fade_in_ms`/`fade_out_ms`. Anything more is a per-brief proposal; no motion-graphics framework is installed.
