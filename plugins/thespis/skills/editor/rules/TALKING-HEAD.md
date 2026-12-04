@@ -189,6 +189,13 @@ the little pauses inside a take. What he approved:
   never more than one every few seconds, on the frame the thing happens, never over a word's first syllable. No
   whooshes, swipes, risers or hits unless the creator asks for them or the video being copied uses them: things
   appear, they don't fly in. The creator's own sound files come first when they give some.
+- **A sound the library doesn't have** (nothing in it fits, or the creator asks for one): make it with Earshot, under
+  the same rules. `python3 editor/tools/make_sound.py find "paper rustle"` lists what it has, best first;
+  `python3 editor/tools/make_sound.py "a soft paper rustle" ~/.thespis/editor/sfx/paper-rustle.flac` writes one at the
+  library's level (`--sound ID` picks one from the list, `--seed 2` another take). Put the full path it prints in the
+  timeline. Keep what you make in `~/.thespis/editor/sfx/` and look there before making another. The first time,
+  Earshot isn't installed: ask the creator once whether to add it (a one-time download of about 350 MB), and on their
+  yes run `python3 editor/tools/make_sound.py setup`.
 - Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
   lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
   continuous speech, energetic only when asked. Never covering words. Not by default.

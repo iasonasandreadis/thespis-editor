@@ -64,7 +64,7 @@ Helpers: `fonts` (verify font files/hashes), `caption-preview --out DIR [--backg
 - `cards`: text blocks that stay on screen, like a list video's contents with times, in the title's font and outline. One line per
   item; `align` "left" (with `x`, default 140) or centred; `y_top` (default 420), `size` (default 56), optional `highlight` and
   `fade_in_ms`. QA checks them against the safe zone and the face like titles.
-- `sfx`: subtle one-shots mixed under the voice (the library in `assets/sfx`, listed in `assets/sfx/SOUNDS.md`, or the creator's own), `at` in output seconds,
+- `sfx`: subtle one-shots mixed under the voice (the library in `assets/sfx`, listed in `assets/sfx/SOUNDS.md`, one made with `editor/tools/make_sound.py`, or the creator's own), `at` in output seconds,
   `gain_db` (default −24). Never in the clean proxy, so the voice, joins and dead space are still checked on the voice alone.
 - `music`: `{"file", "gain_db": -20, "duck": true, "fade_out": 1.0, "license": "..."}` — sidechain-ducked under voice. Only when the brief asks.
 - Animation: only optional overlay `fade_in_ms`/`fade_out_ms`. Anything more is a per-brief proposal; no motion-graphics framework is installed.
@@ -89,3 +89,10 @@ Every video: the cut in `rules/TALKING-HEAD.md` (No dead space), with `widen_edg
 - `python3 editor/tools/gen_image.py "prompt" videos/NNN/assets/gen/name.png [--ref ref.png]`: only when the creator
   chose image generation at setup. It uses the Codex app signed in with their own ChatGPT account (about 50 s an image)
   and writes the prompt next to the image. Generated pictures are illustrations or jokes, never presented as real.
+
+## Sound effects the library doesn't have
+- `python3 editor/tools/make_sound.py "a soft paper rustle" ~/.thespis/editor/sfx/paper-rustle.flac [--sound ID]
+  [--dur S] [--seed N]` makes one with Earshot (MIT; free for any use, no credit, nothing sent anywhere) at the
+  library's level, mono 48 kHz, and prints its full path, what it is and the sounds that fit almost as well.
+  `make_sound.py find "words"` lists Earshot's sounds for some words. `make_sound.py setup` installs Earshot once, in
+  `~/.thespis/editor/earshot` (about 350 MB): only after the creator says yes.

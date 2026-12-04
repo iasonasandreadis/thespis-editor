@@ -48,3 +48,6 @@ step under the voice. Mono, 48 kHz. Use them only as `rules/TALKING-HEAD.md` say
 
 Everything but `pop.wav` and `tick.wav` was made with Earshot (MIT, github.com/Leonxlnx/earshot): what it renders is
 free for any use, commercial too, without credit, and its learned sounds come from public-domain (CC0) recordings.
+
+For a sound that isn't here, `editor/tools/make_sound.py` makes one with Earshot at this same level (see
+`rules/TALKING-HEAD.md`, `## Sound`); keep it in `~/.thespis/editor/sfx/`.
