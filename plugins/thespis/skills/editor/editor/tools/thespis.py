@@ -1,9 +1,10 @@
 """A video started on the Thespis website: what the editor fetches from it and sends back.
 
-The website gives the creator a first message for this chat with the video's code. Run from any folder:
+The website gives the creator a first message for this chat with the video's code. Every command works from any
+folder (the shell's folder doesn't matter):
   thespis.py start CODE            makes the video's folder in videos_dir, writes brief.md and START.md, fetches the
                                    pictures and song picked for it, and prints the folder
-Then, from the video's folder (or with a path inside it):
+Then, with the video's folder after --video (or run from inside it; send and finished find it from the file's path):
   thespis.py send output/v3/x.mp4  uploads a small copy of that version for the creator to watch on the website
   thespis.py find "frying eggs"    searches their B-roll, pictures and songs and prints only the few that fit best
                                    (find alone: their folders; find "Kitchen": that folder)
@@ -14,11 +15,23 @@ Then, from the video's folder (or with a path inside it):
   thespis.py note 2 done v3        marks note 2 done in v3   (or: note 2 not "why, in a few words")
   thespis.py done-asking 1         takes ask 1 off their list (you don't need it any more)
   thespis.py finished output/v3/x.mp4   the version they approved: the video moves to Finished on the website
+  thespis.py prefs                 prints the lessons Thespis keeps for this creator (what they asked for before)
+  thespis.py prefs save [FILE]     keeps PREFERENCES.md (or FILE) in Thespis, for their next edits (lessons another
+                                   chat kept there meanwhile are merged in first)
+  thespis.py get original          when copying a video: the original, into reference/
+  for example: thespis.py answers --video "~/Movies/Thespis/004-my-morning"
 find also works in a video from the Thespis Mac app: it searches the library.json Thespis keeps next to config.json.
-Only Python's standard library, plus FFmpeg for the small copy. The code reaches this one video and nothing else."""
+(In /editor on a computer that also has videos from the website, find without a video's folder asks for --video.)
+In Claude's cloud (CLAUDE_CODE_REMOTE=true), start also sets this computer up by itself (setup.py --cloud, in the
+background: the tools that need it wait for it), brings back the creator's lessons, and finished also uploads the
+full-quality video to Thespis, since this computer is thrown away later. A computer that was thrown away mid-edit:
+start CODE again (any folder) makes the folder again and brings back the versions' numbers and the lessons.
+Only Python's standard library, plus FFmpeg for the small copy. The code reaches this one video, and the lessons the
+editor keeps for the creator's account (prefs reads and saves them)."""
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -29,12 +42,17 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import kitpaths  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sfconfig  # noqa: E402  (kitpaths, for FFmpeg, only where it's needed: in the cloud it waits for the setup)
 
 SERVER = os.environ.get("THESPIS_SERVER", "https://mcp.getthespis.com").rstrip("/")
+CLOUD = sfconfig.cloud()
+PREFS_MAX = 12000  # characters of lessons Thespis keeps
+FINAL_MAX = 2e9    # the full-quality video, at most
 MARK = ".thespis-web.json"
-# The website sends older tools (without find) the whole library in the brief; this says these have it.
-AGENT = "thespis-editor/2"
+# The website sends older tools (without find) the whole library in the brief, and tells only tools whose get knows
+# the original to copy (3 and up) to get it; this says these have both.
+AGENT = "thespis-editor/3"
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|heic)$", re.I)
 
 
@@ -57,23 +75,166 @@ def _open(req, timeout=120):
         return urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
 
 
-def call(server, code, method, action, body=None, query=None):
+def host_of(url):
+    return urllib.parse.urlparse(url).hostname or url
+
+
+def blocked(host):
+    """In Claude's cloud, a host this chat isn't allowed to reach: the fix, in two lines for the creator. (The menu is the
+    one Claude's docs give for a running cloud session on claude.ai/code; on the iPhone it isn't checked yet.)"""
+    fail("Claude can't reach Thespis yet.\n"
+         f"Tap ⋯ next to this chat's title, then Edit environment, then Network access: add {host} under Allowed domains, save, and say done.", 3)
+
+
+def answer_of(e):
+    """An HTTP error's body: (Thespis's message or None, raw text). Thespis always answers in JSON."""
+    if hasattr(e, "thespis"):
+        return e.thespis
+    try:
+        raw = e.read() or b""
+    except Exception:
+        raw = b""
+    try:
+        err = json.loads(raw).get("error")
+        got = (err.get("message") if isinstance(err, dict) else str(err)) or "", raw.decode("utf-8", "replace")
+    except Exception:
+        got = None, raw.decode("utf-8", "replace")
+    e.thespis = got  # read once: whoever looks next gets the same
+    return got
+
+
+# ---------- getting through in Claude's cloud ----------
+# The cloud's network rules refuse an address that isn't allowed. Claude's docs (errors, "Host not allowed in a cloud
+# session") name the shapes, for example: a 403, sometimes with "x-deny-reason: host_not_allowed" (only that header
+# confirms it), a DNS error, or a certificate that isn't the site's; through a proxy, Python says "Tunnel connection
+# failed: 403 Forbidden". Taken as the rules anytime: that header, a 407, and the refused tunnel. Anything else (a
+# dropped connection, a timeout, a server restarting, a 403 page) is a hiccup: tried again, then said plainly, never
+# "add this domain", unless this computer has never reached that address and couldn't connect at all (no such host,
+# nothing to connect to, a certificate that isn't the site's, a 403 page): then the rules are the likely reason.
+REFUSAL = sfconfig.NETWORK_REFUSAL
+RETRY_CODES = (502, 503, 504)
+
+
+def tries():
+    return max(1, int(os.environ.get("THESPIS_TRIES") or 3)) if CLOUD else 1
+
+
+def pause(n):
+    time.sleep(float(os.environ.get("THESPIS_RETRY_WAIT", "4")) * n)
+
+
+def reached_path():
+    return config_path().parent / "reached.json"
+
+
+def reached(host):
+    try:
+        return host in json.loads(reached_path().read_text())
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def note_reached(host):
+    """This computer got an answer from host: from now on, not getting through is a hiccup, not the network rules."""
+    if not CLOUD or reached(host):
+        return
+    try:
+        seen = json.loads(reached_path().read_text())
+    except (OSError, ValueError):
+        seen = {}
+    seen[host] = int(time.time())
+    try:
+        reached_path().parent.mkdir(parents=True, exist_ok=True)
+        reached_path().write_text(json.dumps(seen))
+    except OSError:
+        pass
+
+
+def why(e):
+    return str(getattr(e, "reason", e))
+
+
+def never_sent(e):
+    """The request never reached the server (refused, no such host, the tunnel not opened): safe to send again."""
+    r = getattr(e, "reason", e)
+    return isinstance(r, (ConnectionRefusedError, socket.gaierror)) or "tunnel connection failed" in str(r).lower()
+
+
+def unreachable(e):
+    """Not getting through in a way the network rules cause (Claude's docs: a DNS error, a certificate that isn't the
+    site's; and nothing to connect to, since in the cloud everything goes through the rules' proxy). A connection
+    dropped or reset after it opened, or a timeout, is a hiccup: the address was reached."""
+    r = getattr(e, "reason", e)
+    return isinstance(r, (socket.gaierror, ConnectionRefusedError)) or "CERTIFICATE_VERIFY_FAILED" in str(r)
+
+
+def site_answered(e, text):
+    """An HTTP error with the site's own answer: Thespis's JSON, or its storage's XML."""
+    return answer_of(e)[0] is not None or "<Error>" in (text or "")
+
+
+def through(make, url, timeout=120, again=True):
+    """Opens make()'s request (built again for each try). On a Mac: one try, errors as they come. In Claude's cloud: the
+    network rules refusing the address → the two-line fix (exit 3); a hiccup → tried again (again: a GET, an upload to
+    a signed link, or a POST that's safe to repeat; any request that never left), then said plainly (exit 4). The site's
+    own answers (an HTTPError) go back to the caller."""
+    host = host_of(url)
+    n = 0
+    while True:
+        n += 1
+        try:
+            r = _open(make(), timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if not CLOUD:
+                raise
+            # The cloud's own refusal first, whatever its body looks like (a JSON one isn't Thespis's answer).
+            if (e.headers or {}).get("x-deny-reason") or e.code == 407:
+                blocked(host)
+            msg, text = answer_of(e)
+            if site_answered(e, text):
+                note_reached(host)
+                raise
+            if e.code in (403, 451) and not reached(host):
+                blocked(host)
+            if e.code in RETRY_CODES and again and n < tries():
+                pause(n)
+                continue
+            if e.code in RETRY_CODES:
+                fail(f"Thespis didn't answer ({e.code}). Run this again in a minute.", 4)
+            raise
+        except (urllib.error.URLError, OSError) as e:
+            if not CLOUD:
+                raise
+            if REFUSAL.search(why(e)):
+                blocked(host)
+            if n < tries() and (again or never_sent(e)):
+                pause(n)
+                continue
+            if not reached(host) and unreachable(e):
+                blocked(host)
+            fail(f"Thespis didn't answer ({why(e)}). Run this again in a minute.", 4)
+        note_reached(host)
+        return r
+
+
+def call(server, code, method, action, body=None, query=None, quiet=False, again=None):
+    """One call to the website. quiet: an address an older website doesn't have yet gives None instead of stopping.
+    again: safe to send twice (every GET; a POST only when it says so)."""
     url = f"{server}/v1/web/edit/{urllib.parse.quote(code)}/{action}"
     if query:
         url += "?" + urllib.parse.urlencode(query)
     data = json.dumps(body or {}).encode() if method == "POST" else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"content-type": "application/json", "user-agent": AGENT})
+    make = lambda: urllib.request.Request(url, data=data, method=method, headers={"content-type": "application/json", "user-agent": AGENT})  # noqa: E731
     try:
-        with _open(req) as r:
+        with through(make, url, again=method == "GET" if again is None else again) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read()).get("error", {}).get("message")
-        except Exception:
-            msg = None
+        msg, text = answer_of(e)
+        if quiet:
+            return None
         fail(msg or f"The Thespis website said {e.code}.")
-    except urllib.error.URLError as e:
-        fail(f"Couldn't reach the Thespis website ({e.reason}). Check the internet connection and try again.")
+    except (urllib.error.URLError, OSError) as e:
+        fail(f"Couldn't reach the Thespis website ({getattr(e, 'reason', e)}). Check the internet connection and try again.")
 
 
 def absolute(server, url):
@@ -83,14 +244,28 @@ def absolute(server, url):
 def download(server, url, to):
     to = Path(to)
     to.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(absolute(server, url), headers={"user-agent": AGENT})
+    url = absolute(server, url)
     tmp = to.with_name(to.name + ".part")
-    with _open(req, timeout=600) as r, open(tmp, "wb") as f:
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            f.write(chunk)
+    n = 0
+    while True:
+        n += 1
+        r = through(lambda: urllib.request.Request(url, headers={"user-agent": AGENT}), url, timeout=600)
+        try:
+            with r, open(tmp, "wb") as f:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+        except (urllib.error.URLError, OSError) as e:  # the connection dropped halfway: in the cloud, start it again
+            tmp.unlink(missing_ok=True)
+            if not CLOUD:
+                raise
+            if n < tries():
+                pause(n)
+                continue
+            fail(f"Thespis didn't answer ({why(e)}). Run this again in a minute.", 4)
+        break
     tmp.replace(to)
     return to
 
@@ -117,9 +292,12 @@ def videos_dir():
     return Path(d).expanduser() if d else None
 
 
+VIDEO = None  # the video's folder, from --video: the commands then work from any folder
+
+
 def try_mark(start=None):
     """The video this folder (or a file in it) belongs to: its .thespis-web.json, looking up from there. None if none."""
-    here = Path(start or os.getcwd()).resolve()
+    here = Path(start or VIDEO or os.getcwd()).expanduser().resolve()
     if here.is_file() or not here.exists():
         here = here.parent
     for d in [here, *here.parents]:
@@ -131,11 +309,159 @@ def try_mark(start=None):
                 break
     if os.environ.get("THESPIS_CODE"):
         return Path(os.getcwd()), {"code": os.environ["THESPIS_CODE"], "server": SERVER}
+    if CLOUD and not start and not VIDEO:
+        # In the cloud this computer holds one video (or a few): the only one there, when the folder wasn't given.
+        marked = marked_videos()
+        if len(marked) == 1:
+            return marked[0], json.loads((marked[0] / MARK).read_text())
     return None
 
 
+def marked_videos():
+    """The videos from the Thespis website or app in videos_dir (each has its .thespis-web.json)."""
+    root = videos_dir()
+    try:
+        return sorted(d for d in root.iterdir() if (d / MARK).is_file()) if root else []
+    except OSError:
+        return []
+
+
+def replaced():
+    """Claude's cloud threw the computer away (a chat left for a while): the video's folder went with it."""
+    fail("This computer was replaced, so the video's folder is gone. Run thespis.py start again with the code from "
+         "the first message (from any folder), then get the clips with thespis.py answers.", 5)
+
+
 def find_mark(start=None):
-    return try_mark(start) or fail("This isn't a video from the Thespis website: run this from the video's folder (the one `thespis.py start` made).")
+    got = try_mark(start)
+    if got:
+        return got
+    if CLOUD and not marked_videos():
+        replaced()
+    fail("This isn't a video from the Thespis website or app: add --video and the video's folder (the one "
+         "`thespis.py start` printed), like: thespis.py notes --video \"/path/to/004-my-video\"")
+
+
+def prefs_path():
+    return config_path().parent / "PREFERENCES.md"
+
+
+def cloud_videos_dir():
+    """In the cloud nobody is asked where videos go: ~/Thespis (the computer is thrown away later anyway)."""
+    p = config_path()
+    try:
+        cur = json.loads(p.read_text()) if p.exists() else {}
+    except ValueError:
+        cur = {}
+    d = Path.home() / "Thespis"
+    cur["videos_dir"] = str(d)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cur, indent=2) + "\n")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def setup_in_background(code, server):
+    """In the cloud: install the editing tools (setup.py --cloud) while the edit starts, unless they're there or on
+    their way. True when they're ready now."""
+    st = sfconfig.setup_state()
+    if st.get("state") == "ready":
+        return True
+    if st.get("state") == "running" and sfconfig.alive(st.get("pid")):
+        return False
+    log = config_path().parent / "cloud-setup.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    setup = Path(__file__).resolve().parent.parent / "setup.py"
+    with open(log, "ab") as out:
+        proc = subprocess.Popen([sys.executable, str(setup), "--cloud", "--code", code, "--server", server], stdout=out,
+                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    sfconfig.set_setup_state("running", pid=proc.pid, code=code, server=server, message="")
+    return False
+
+
+def prefs_base_path():
+    """What Thespis had when this computer last read or saved the lessons: what's new there since is another chat's."""
+    return config_path().parent / "PREFERENCES.thespis.md"
+
+
+def prefs_base():
+    try:
+        return prefs_base_path().read_text()
+    except OSError:
+        return ""
+
+
+def keep_base(text):
+    try:
+        prefs_base_path().parent.mkdir(parents=True, exist_ok=True)
+        prefs_base_path().write_text(text)
+    except OSError:
+        pass
+
+
+def parts_of(text):
+    """The lessons in their parts: [(the part's heading, like "## Always", or "" before the first one), [its lines]]."""
+    out = [["", []]]
+    for line in text.splitlines():
+        if line.startswith("## "):
+            out.append([line.strip(), []])
+        else:
+            out[-1][1].append(line)
+    return out
+
+
+def merge_lessons(mine, theirs, base):
+    """Three-way, line by line: mine, plus the lines Thespis gained since base (another chat kept them meanwhile), each at
+    the end of its own part, minus the lines Thespis lost since base (another chat dropped or rewrote them). A line
+    this computer dropped or rewrote since base stays out. (the merged text, how many lines came in)."""
+    have = {x.strip() for x in mine.splitlines() if x.strip()}
+    was = {x.strip() for x in base.splitlines() if x.strip()}
+    now = {x.strip() for x in theirs.splitlines() if x.strip()}
+    gone = was - now
+    new = []
+    for head, lines in parts_of(theirs):
+        for x in lines:
+            if x.strip() and x.strip() not in have and x.strip() not in was:
+                new.append((head, x))
+                have.add(x.strip())
+    if not new and not (have & gone):
+        return mine, 0
+    parts = [[head, [x for x in lines if x.strip() not in gone]] for head, lines in parts_of(mine)]
+    for head, x in new:
+        part = next((p for p in parts if p[0] == head), None)
+        if part is None:
+            if parts[-1][1] and parts[-1][1][-1].strip():
+                parts[-1][1].append("")
+            part = [head, []]
+            parts.append(part)
+        i = len(part[1])
+        while i and not part[1][i - 1].strip():
+            i -= 1
+        part[1].insert(i, x)
+    text = "\n".join(line for head, lines in parts for line in ([head] if head else []) + lines)
+    return text.rstrip("\n") + "\n", len(new)
+
+
+def bring_prefs(server, code):
+    """In the cloud: the creator's lessons, kept in Thespis, in PREFERENCES.md (merged with this computer's own, when it
+    has some). True when there are lessons to read."""
+    r = call(server, code, "GET", "prefs", quiet=True)
+    f = prefs_path()
+    if r is not None:
+        text = r.get("text") or ""
+        if f.is_file():
+            mine = f.read_text()
+            merged, added = merge_lessons(mine, text, prefs_base())
+            if merged != mine:
+                f.write_text(merged)
+        elif text.strip():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+        keep_base(text)
+    try:
+        return bool(f.read_text().strip())
+    except OSError:
+        return False
 
 
 def slug(title):
@@ -145,9 +471,13 @@ def slug(title):
 
 def start(code):
     root = videos_dir()
+    if not root and CLOUD:
+        root = cloud_videos_dir()
     if not root:
         fail("Do the first-time setup first (where to keep videos), then run this again.", 2)
-    info = call(SERVER, code, "GET", "start")
+    # In the cloud, Thespis keeps this chat's id, so the app's Open in Claude comes back to this chat.
+    info = call(SERVER, code, "GET", "start", query={"session": os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")} if CLOUD else None)
+    ready = setup_in_background(code, SERVER) if CLOUD else True
     name = info["number"] + (f"-{slug(info.get('title'))}" if slug(info.get("title")) else "")
     folder = root / name
     # The same video started again keeps its folder; another video with the same name gets its own.
@@ -155,9 +485,13 @@ def start(code):
     while folder.exists() and (folder / MARK).is_file() and json.loads((folder / MARK).read_text()).get("code") != code:
         folder = root / f"{name}-{n}"
         n += 1
+    # Not started on this computer before (a new chat, or a cloud computer that replaced the last one).
+    fresh = not (folder / "START.md").is_file()
     for sub in ("input", "pictures", "broll", "music", "output", "edit"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
-    (folder / MARK).write_text(json.dumps({"code": code, "server": SERVER, "number": info["number"]}))
+    # Where it started, when the website says (finished.py counts it as from the website or the iPhone app).
+    src = {"src": info["src"]} if info.get("src") in ("website", "iphone") else {}
+    (folder / MARK).write_text(json.dumps({"code": code, "server": SERVER, "number": info["number"], **src}))
     (folder / "brief.md").write_text(info.get("brief") or "")
     got = []
     for p in info.get("pictures") or []:
@@ -171,13 +505,29 @@ def start(code):
         if not to.exists():
             download(SERVER, song["url"], to)
         got.append(f"music/{song['name']}")
-    start_md = (info.get("note") or "").strip() + "\n\n"
+    cloud_md = ""
+    if CLOUD:
+        lessons = bring_prefs(SERVER, code)
+        cloud_md = 'This chat runs in Claude\'s cloud: follow "In a cloud session" in the skill.\n'
+        if not ready:
+            cloud_md += ("The editing tools are installing (about 2 minutes). Meanwhile get the clips and read the brief; "
+                         "a tool that says they're still installing: run it again a minute later.\n")
+        # Thespis says firstTime for every start of the account's first edit: the guide goes only into the first
+        # START.md for it, before any version (a computer that replaced one mid-edit doesn't show it again).
+        if info.get("firstTime") and fresh and not info.get("versions"):
+            cloud_md += "This is the creator's first edit with you: open your first reply with the four-line guide in the skill.\n"
+        if lessons:
+            cloud_md += f"What they asked for in earlier edits: {prefs_path()}\n"
+        cloud_md += "\n"
+    start_md = cloud_md + (info.get("note") or "").strip() + "\n\n"
     start_md += f"This video's folder: {folder}\nIts brief: brief.md (the script, how to edit it, and the creator's B-roll, pictures and songs).\n"
     if got:
         start_md += "Already here: " + ", ".join(got) + "\n"
     if info.get("versions"):
         start_md += "Versions the creator already has on the website: " + ", ".join(f"v{v}" for v in info["versions"]) + ". Number the next one after them.\n"
-    start_md += "The tools above are thespis.py in this skill's editor/tools folder: run them from this folder.\n"
+    start_md += ("The tools above are thespis.py in this skill's editor/tools folder. Run them from any folder with this "
+                 f"video's folder after --video, like: thespis.py answers --video \"{folder}\" (send and finished take "
+                 "the render's full path instead). Write full paths everywhere, never cd.\n")
     (folder / "START.md").write_text(start_md)
     print(folder)
     print(start_md)
@@ -186,6 +536,7 @@ def start(code):
 def small_copy(src):
     """A copy small enough to upload quickly and play anywhere: at most 1280 px tall (720 wide for a vertical video),
     H.264 and AAC, ready to play before it has all downloaded."""
+    import kitpaths  # in the cloud, this waits for the editing tools to finish installing
     out = Path(tempfile.mkdtemp(prefix="thespis-")) / (Path(src).stem + ".mp4")
     cmd = [kitpaths.FFMPEG, "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
            "-vf", "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'",
@@ -205,19 +556,15 @@ def version_number(path):
 def send(path):
     src = Path(path).expanduser().resolve()
     if not src.is_file():
+        if CLOUD and not marked_videos():
+            replaced()
         fail(f"There's no file at {path}.")
     folder, mark = find_mark(src)
     server, code = mark.get("server") or SERVER, mark["code"]
     copy = small_copy(src)
     size = copy.stat().st_size
-    target = call(server, code, "POST", "send", {"name": copy.name, "size": size})
-    with open(copy, "rb") as f:
-        req = urllib.request.Request(absolute(server, target["url"]), data=f, method=target.get("method", "PUT"),
-                                     headers={"content-length": str(size), "content-type": "video/mp4"})
-        try:
-            _open(req, timeout=900).close()
-        except urllib.error.HTTPError as e:
-            fail(f"The upload didn't go through ({e.code}). Try again.")
+    target = call(server, code, "POST", "send", {"name": copy.name, "size": size}, again=True)
+    put(server, target, copy, size)
     r = call(server, code, "POST", "sent", {"key": target["key"], "n": version_number(src)})
     try:
         copy.unlink()
@@ -227,11 +574,30 @@ def send(path):
     print(f"v{r['n']} is on the Thespis website for the creator to watch.")
 
 
+def put(server, target, path, size):
+    """Uploads a file to the signed link the website gave (in the cloud, a dropped upload is sent again)."""
+    url = absolute(server, target["url"])
+    files = []
+
+    def make():
+        files.append(open(path, "rb"))
+        return urllib.request.Request(url, data=files[-1], method=target.get("method", "PUT"),
+                                      headers={"content-length": str(size), "content-type": "video/mp4"})
+    try:
+        through(make, url, timeout=900).close()
+    except urllib.error.HTTPError as e:
+        fail(f"The upload didn't go through ({e.code}). Try again.")
+    finally:
+        for f in files:
+            f.close()
+
+
 def get(name):
     folder, mark = find_mark()
     server, code = mark.get("server") or SERVER, mark["code"]
     r = call(server, code, "GET", "get", query={"name": name})
-    sub = {"broll": "broll", "picture": "pictures", "song": "music"}[r["kind"]]
+    # The original to copy (get original) goes in reference/, where the brief looks for it.
+    sub = {"broll": "broll", "picture": "pictures", "song": "music"}.get(r.get("kind"), "reference")
     to = folder / sub / r["name"]
     if not to.exists():
         download(server, r["url"], to)
@@ -300,12 +666,24 @@ def web_index(folder, mark):
     return ix
 
 
+def in_app_folder():
+    """These tools are the Thespis Mac app's editor folder (its chats are the app's own videos, never one with a code),
+    not the /editor skill."""
+    return (sfconfig.KIT / "CLAUDE.md").is_file() and not (sfconfig.KIT / "SKILL.md").is_file()
+
+
 def libraries():
     """The creator's library on the website (a video from the website) and on this Mac (from the Thespis app)."""
     out = []
     mark = try_mark()
     if mark:
         out.append(("web", web_index(*mark)))
+    elif not CLOUD and not VIDEO and marked_videos() and not in_app_folder():
+        # /editor on a computer with videos from the Thespis website: this one may be one of them, so it says which
+        # instead of quietly searching this Mac's library.
+        fail("Say which video: add --video and its folder (for a video from the Thespis website, the one "
+             "`thespis.py start` printed), like: thespis.py find \"eggs\" --video \"/path/to/004-my-video\". "
+             "Any other video's own folder searches this Mac's library.")
     local = config_path().parent / "library.json"
     if local.is_file():
         try:
@@ -318,7 +696,9 @@ def libraries():
 def find(query):
     libs = libraries()
     if not libs:
-        fail("There's no library to search here: run this from the video's folder.")
+        if CLOUD and not marked_videos():
+            replaced()
+        fail("There's no library to search here: add --video and the video's folder.")
     query = (query or "").strip().strip("\"'")
     want = words(query)
     groups = []  # (heading, lines) for each kind in each library
@@ -437,23 +817,82 @@ def note(args):
         body["in"] = args[2] if len(args) > 2 else ""
     else:
         body["why"] = " ".join(args[2:])
-    call(mark.get("server") or SERVER, mark["code"], "POST", "note", body)
+    call(mark.get("server") or SERVER, mark["code"], "POST", "note", body, again=True)
     print(f"Note {args[0]} marked {'done' if body['done'] == 'yes' else 'not done'}.")
 
 
 def done_asking(n):
     folder, mark = find_mark()
-    call(mark.get("server") or SERVER, mark["code"], "POST", "done-asking", {"n": int(n)})
+    call(mark.get("server") or SERVER, mark["code"], "POST", "done-asking", {"n": int(n)}, again=True)
     print(f"Ask {n} is off the list.")
+
+
+def upload_final(server, code, src, n):
+    """In the cloud the approved render would go with the computer: Thespis keeps it, full quality, with the version
+    that's already Finished. True when it's there; False when it's too big, or the website only keeps small copies (an
+    older one: it may also refuse one this big), or didn't take it."""
+    size = src.stat().st_size
+    if size > FINAL_MAX:
+        print("The full-quality video is over 2 GB: only its small copy is in Thespis.", file=sys.stderr)
+        return False
+    target = call(server, code, "POST", "send", {"name": src.name, "size": size, "final": True}, quiet=True, again=True)
+    if not target or "/final/" not in str(target.get("key") or ""):
+        return False
+    put(server, target, src, size)
+    r = call(server, code, "POST", "finished", {"n": n, "finalKey": target["key"]}, quiet=True, again=True)
+    if not (r and r.get("final")):
+        print("The full-quality video didn't reach Thespis: only its small copy is there.", file=sys.stderr)
+        return False
+    return True
 
 
 def finished(path=None):
     folder, mark = find_mark(path)
-    r = call(mark.get("server") or SERVER, mark["code"], "POST", "finished", {"n": version_number(path or "")})
-    print(f"v{r['n']} is Finished on the Thespis website.")
+    server, code = mark.get("server") or SERVER, mark["code"]
+    src = Path(path).expanduser().resolve() if path else None
+    # Finished first: Thespis checks it (the version has to be on the website), so a refusal never leaves a 2 GB upload
+    # behind. In the cloud, the full-quality video follows and is added to it.
+    r = call(server, code, "POST", "finished", {"n": version_number(path or "")}, again=True)
+    full = upload_final(server, code, src, r["n"]) if CLOUD and src and src.is_file() else False
+    print(f"v{r['n']} is Finished on the Thespis website." + (" The full-quality video is there too." if full else ""))
+
+
+def prefs(args):
+    """The creator's lessons, kept in Thespis (a cloud computer doesn't keep them)."""
+    folder, mark = find_mark()
+    server, code = mark.get("server") or SERVER, mark["code"]
+    if args and args[0] == "save":
+        f = Path(args[1]).expanduser() if len(args) > 1 else prefs_path()
+        if not f.is_file():
+            fail(f"There's no file at {f}: write the lessons there first.")
+        text = mine = f.read_text()
+        # Another chat may have kept lessons since this computer last looked: they stay (merged in, here too).
+        theirs = call(server, code, "GET", "prefs", quiet=True)
+        added = 0
+        if theirs is not None:
+            text, added = merge_lessons(mine, theirs.get("text") or "", prefs_base())
+            if text != mine:
+                f.write_text(text)
+        if len(text) > PREFS_MAX:
+            fail(f"The lessons are too long for Thespis to keep ({len(text)} characters, at most {PREFS_MAX}): make them shorter, then save again.")
+        call(server, code, "POST", "prefs", {"text": text}, again=True)
+        keep_base(text)
+        print("Lessons kept in Thespis: the creator's next edits start with them."
+              + (f" {added} line{'s' if added > 1 else ''} another chat kept meanwhile {'are' if added > 1 else 'is'} in PREFERENCES.md too." if added else ""))
+        return
+    text = ((call(server, code, "GET", "prefs") or {}).get("text") or "").strip()
+    print(text or "No lessons kept in Thespis yet.")
 
 
 def main(argv):
+    global VIDEO
+    argv = list(argv)
+    if "--video" in argv:
+        i = argv.index("--video")
+        if i + 1 >= len(argv):
+            fail("--video needs the video's folder after it.")
+        VIDEO = argv[i + 1]
+        del argv[i:i + 2]
     if not argv:
         fail(__doc__)
     cmd, rest = argv[0], argv[1:]
@@ -477,6 +916,8 @@ def main(argv):
         done_asking(rest[0])
     elif cmd == "finished":
         finished(rest[0] if rest else None)
+    elif cmd == "prefs":
+        prefs(rest)
     else:
         fail(__doc__)
 

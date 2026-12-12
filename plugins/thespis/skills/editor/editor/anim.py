@@ -62,7 +62,7 @@ document.fonts.load('600 40px "{f['family']}"').then(() => {{
 
 
 def chrome(args, prof):
-    return subprocess.run([CFG["chrome"], "--headless=new", f"--user-data-dir={prof}", *CFG["chrome_flags"],
+    return subprocess.run([CFG["chrome"], "--headless=new", *sfconfig.chrome_flags(), f"--user-data-dir={prof}", *CFG["chrome_flags"],
                            "--virtual-time-budget=8000", *args], capture_output=True, text=True)
 
 

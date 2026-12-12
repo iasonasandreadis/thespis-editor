@@ -165,12 +165,26 @@ def picture_box(x, y, w=300, h=300):
     return [int(bx), int(by), w, h]
 
 
+def not_checked(why):
+    """Off a Mac there's no hand tracking: say so, and leave an empty list so nothing downstream breaks."""
+    out = Path(a.out) if a.out else tlp.parent / "pointing.json"
+    sfe.save_json(out, {"timeline": str(a.timeline), "fps": a.fps, "size": [W, H], "spots": [], "runs": [], "low_gestures": [],
+                        "not_checked": why})
+    print(f"NOT CHECKED: {why}. Watch the cut for where they point, and place those pictures by eye.")
+    print("->", out)
+
+
 def main():
+    if not sfe.ON_MAC:
+        return not_checked("finding where they point needs a Mac")
     if not HANDPOSE.exists():
         raise SystemExit(f"Missing {HANDPOSE}: build it with swiftc -O editor/handpose.swift -o editor/bin/handpose")
     files, td = frames()
     try:
-        samples = hands(files)
+        try:
+            samples = hands(files)
+        except OSError:  # an Apple silicon program on another Mac
+            return not_checked("the hand helper doesn't run on this computer")
     finally:
         subprocess.run(["rm", "-rf", str(td)])
     allsp = spots(samples)

@@ -108,6 +108,33 @@
       "-tag:v",
       "hvc1"
     ],
+    "_cpu_note": "Drafts off a Mac (Claude's cloud), where Apple's hardware encoder isn't there.",
+    "draft_sdr_cpu": [
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-crf",
+      "20",
+      "-pix_fmt",
+      "yuv420p",
+      "-profile:v",
+      "high"
+    ],
+    "draft_hlg_cpu": [
+      "-c:v",
+      "libx265",
+      "-preset",
+      "ultrafast",
+      "-crf",
+      "20",
+      "-pix_fmt",
+      "yuv420p10le",
+      "-tag:v",
+      "hvc1",
+      "-x265-params",
+      "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limited:repeat-headers=1:log-level=error"
+    ],
     "audio": [
       "-c:a",
       "aac",

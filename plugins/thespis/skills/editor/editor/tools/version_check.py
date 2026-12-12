@@ -9,6 +9,12 @@ Prints one line when a newer version is out, and nothing otherwise. It looks at 
 their videos is sent), gives up after 3 seconds, and never stops the edit. Inside the Thespis app's own editor folder
 (no plugin file) it says nothing: Thespis keeps that one current. Off with "update_check": false in
 ~/.thespis/editor/config.json.
+
+It also turns on Claude Code's automatic updates for the editor (autoupdate.py, Jay, 12 Dec): silent when they're
+already on, one line the first time.
+
+In Claude's cloud (a fresh computer each time, so nothing to update) it only says so, in one line: it's the first
+command of every new chat, so the editor knows before its first reply to skip the Mac's tips and guide.
 """
 import json
 import os
@@ -35,12 +41,24 @@ def parts(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v))[:3]) or (0,)
 
 
+CLOUD_LINE = 'This chat runs in Claude\'s cloud: follow "In a cloud session" in the skill.'
+
+
 def main():
+    if sfconfig.cloud():
+        print(CLOUD_LINE)
+        return
     if os.environ.get("THESPIS_NO_UPDATE_CHECK"):
         return
     cfg = sfconfig.user_config_path()
     if _json(cfg).get("update_check") is False:
         return
+    try:
+        import autoupdate
+        if autoupdate.turn_on() == "turned on":
+            print(autoupdate.LINE)
+    except Exception:
+        pass
     plugin = _json(sfconfig.KIT.parent.parent / ".claude-plugin" / "plugin.json")
     mine, repo, name = plugin.get("version"), str(plugin.get("repository") or ""), plugin.get("name")
     m = re.match(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", repo)

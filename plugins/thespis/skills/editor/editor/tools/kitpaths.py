@@ -15,6 +15,7 @@ FFPROBE = _CFG.get("ffprobe") or "ffprobe"
 WHISPER = _CFG.get("whisper_cli") or "whisper-cli"
 MODEL = str(sfconfig.kit_path(_CFG.get("whisper_model") or "editor/models/ggml-large-v3-turbo.bin"))
 CHROME = _CFG.get("chrome") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME_FLAGS = sfconfig.chrome_flags()  # --no-sandbox when run as root on Linux (Claude's cloud)
 
 
 def whisper_many(wavs, extra=(), prompt=None, lang="en"):

@@ -1,4 +1,4 @@
-> In the skill, `editor/` below is the skill's own `editor/` folder (SKILL_DIR/editor). Run the commands from the video's project folder.
+> In the skill, `editor/` below is the skill's own `editor/` folder (SKILL_DIR/editor): write its whole path, in quotes. Write the video's folder in full too, in quotes, wherever `videos/001` appears below (in commands and in timeline.json), so every command works from any folder: never cd. Keep a `*` outside the quotes (inside them it's a plain character, not every clip): `"<the video's folder>/input/"*.MOV`.
 
 # Editing pipeline (`editor/sfe.py`)
 
@@ -9,20 +9,21 @@ Caption style: `capcut`, the only one (TikTok Sans 36pt Medium drawn by libass, 
 Run from the project root. The FFmpeg in `editor/config.json` must have libass and zscale (Thespis checks this when it installs the editor); an FFmpeg without them can't draw captions or convert HDR.
 
 ## Per-video flow
+One command per step, with the video's paths written out (no `V=…` names in front, no `&&` chains), so the creator
+isn't asked to allow each one again.
 ```bash
-V=videos/001
-python3 editor/sfe.py inspect $V/input/*.MOV --save $V/edit/media.json      # codec, fps, HLG/PQ/SDR, rotation, audio
-python3 editor/sfe.py transcribe $V/input/IMG_0001.MOV --out $V/edit/words_A.json --lang en   # needs a whisper model
+python3 editor/sfe.py inspect videos/001/input/*.MOV --save videos/001/edit/media.json      # codec, fps, HLG/PQ/SDR, rotation, audio
+python3 editor/sfe.py transcribe videos/001/input/IMG_0001.MOV --out videos/001/edit/words_A.json --lang en   # needs a whisper model
 #   -> words_A.md: readable transcript with word indices for the paper edit. Phrase edges come from the audio
 #      envelope; inner word times are approximate. Pass --prompt "names, jargon" to help spelling
-#   write $V/edit/timeline.json (schema below); propose the plan; wait for approval
-python3 editor/sfe.py captions $V/edit/timeline.json            # auto 2–3-word phrases from kept words; then hand-edit items
-python3 editor/tools/pointing.py $V/edit/timeline.json         # once the cut is final: every spot they point at, with a picture box
-python3 editor/tools/scenes.py $V/edit/scenes.json --out $V/assets/anim   # drawn figures, covers popping in, a calendar
-cp $V/edit/timeline.json $V/work/stage/timeline.json           # build each version in a staging folder
-python3 editor/sfe.py render $V/work/stage/timeline.json --version v1    # the render and its clean proxy, in one pass
-python3 editor/sfe.py qa $V/work/stage/timeline.json $V/work/stage/output/v1/001_v1.mp4
-python3 editor/sfe.py deliver $V/work/stage/output/v1           # into output/, where Thespis shows it (checks must pass)
+#   write videos/001/edit/timeline.json (schema below); propose the plan; wait for approval
+python3 editor/sfe.py captions videos/001/edit/timeline.json            # auto 2–3-word phrases from kept words; then hand-edit items
+python3 editor/tools/pointing.py videos/001/edit/timeline.json         # once the cut is final: every spot they point at, with a picture box
+python3 editor/tools/scenes.py videos/001/edit/scenes.json --out videos/001/assets/anim   # drawn figures, covers popping in, a calendar
+cp videos/001/edit/timeline.json videos/001/work/stage/timeline.json           # build each version in a staging folder
+python3 editor/sfe.py render videos/001/work/stage/timeline.json --version v1    # the render and its clean proxy, in one pass
+python3 editor/sfe.py qa videos/001/work/stage/timeline.json videos/001/work/stage/output/v1/001_v1.mp4
+python3 editor/sfe.py deliver videos/001/work/stage/output/v1           # into output/, where Thespis shows it (checks must pass)
 ```
 `--draft` renders with the Mac's hardware encoder (faster, larger files) for a test. A full render of a 2-minute video
 with pictures, B-roll and animations takes about 1.5 minutes (035, 1 Dec; it took 4 before), the checks about 1 more.

@@ -18,20 +18,24 @@ after each:
 /plugin install thespis@thespis
 ```
 
-Or copy the folder `plugins/thespis/skills/editor` into `~/.claude/skills/`. If you use the Thespis app, you
-already have it: the app installs it with its editor.
+Or copy the folder `plugins/thespis/skills/editor` into `~/.claude/skills/` (a copy doesn't update itself: see
+Updates). If you use the Thespis Mac app, you already have it: the app installs it with its editor.
 
 ## Use it
 In any Claude Code chat, type `/editor` and drag your clips into the chat (or say which folder they're in). Then say
 what you want: "edit this for TikTok", "cut this into three shorts", "just add captions". The first time, the editor
 shows you how it works, checks your Mac and tells you what it needs: FFmpeg and whisper.cpp from Homebrew, and the
-speech model (the Thespis app brings all three). It asks before installing anything.
+speech model (the Thespis Mac app brings all three). It asks before installing anything.
 
 It saves what you like (and don't) in `~/.thespis/editor/PREFERENCES.md`, so every video gets closer to your style.
 Updates never touch that file.
 
 ## What it runs and connects to
 Your video is edited on your Mac. Your clips are only read, never uploaded, moved or changed.
+- Only for a video you started on the Thespis website or iPhone app: it downloads that video's brief and the clips,
+  pictures and song you added there (and the ones it picks from your library), and uploads a small copy of each
+  version so you can watch it there. It also reads your notes, and tells Thespis what it needs from you and which
+  version you approved. More: getthespis.com/privacy.
 - It runs FFmpeg, whisper.cpp and its own Python tools (in this folder) on your clips, on your Mac.
 - The first time, after you say yes, it downloads the speech model from Hugging Face
   (huggingface.co/ggerganov/whisper.cpp).
@@ -39,25 +43,35 @@ Your video is edited on your Mac. Your clips are only read, never uploaded, move
   to draw them.
 - When your video shows a post or a web page (a tweet, for example), it takes a picture of that page with Chrome on
   your Mac, in a fresh, empty profile, never your own.
-- It writes only to your video folders, your finished-videos folder and `~/.thespis/editor/`.
+- It writes only to your video folders, your finished-videos folder and `~/.thespis/editor/`, and, installed with the
+  two commands above, once, the setting that turns on its own updates (below).
 - Once a day at most, it reads the editor's version number on GitHub to see whether a newer one is out (nothing about
   you or your videos is sent). To turn it off, put `"update_check": false` in `~/.thespis/editor/config.json`.
 - When you approve a video, it tells Thespis one video was finished: a random number made on your Mac the first time,
-  and the editor's version. Never your name, your email, your clips or anything about the video. To turn it off, put
-  `"count": false` in `~/.thespis/editor/config.json`.
+  the editor's version, how many versions the video took, how many minutes since its folder was made, and where it
+  started (the Thespis website or iPhone app, the Thespis Mac app, or the editor on its own). Never your name, your
+  email, your clips or anything else about the video. To turn it off, put `"count": false` in
+  `~/.thespis/editor/config.json`.
+- Only when something went wrong on a video, it may write a few short lines on where it let you down (never your
+  script, names or what's in the video) and ask whether to send them to Thespis. Only on your yes, it sends them with
+  the same random number and the editor's version. For a video you started on the Thespis website or iPhone app, it
+  also says which video it was: when you have Share usage on in Thespis's Settings, the note is kept with your Thespis
+  account and that video's number.
 
 ## Updates
-The editor gets better as more videos are studied. Claude Code only updates plugins from Anthropic's own directory by
-itself, so turn on updates for this one once:
+Installed with the two commands above, the editor updates itself, so you get what it learns as more videos are
+studied. Claude Code only updates plugins from Anthropic's own directory by itself, so the first time it runs, the
+editor turns on Claude Code's auto-update for this one and tells you: it adds `"autoUpdate": true` to the `thespis` entry under `extraKnownMarketplaces` in
+`~/.claude/settings.json`, and changes nothing else in that file. Claude Code then checks for a new version when it
+starts, and it works from your next chat.
 
-1. In Claude Code, type `/plugin` and press Enter.
-2. Open the **Marketplaces** tab and choose **thespis**.
-3. Turn on **auto-update**.
+To update by hand, run `claude plugin update thespis@thespis` in Terminal (or `/plugin`, **Installed**,
+**thespis**, **Update now**). To keep updates off, set that `"autoUpdate"` to `false` (the editor leaves it as you
+set it); it then tells you when a new version is out instead. `"update_check": false` in `~/.thespis/editor/config.json`
+turns off both. If you use the Thespis Mac app, it keeps the editor up to date for you.
 
-Claude Code then checks for a new version a few minutes into each session, and it works from your next chat. To update
-by hand instead, run `claude plugin update thespis@thespis` in Terminal (or `/plugin`, **Installed**, **thespis**,
-**Update now**). Without either, the editor tells you when a new version is out. If you use the Thespis app, it keeps
-the editor up to date for you.
+If you copied the folder instead, it doesn't update itself and doesn't tell you about new versions: copy the new folder
+over it, or install it with the two commands above.
 
 ## Licences
 - The editor: free to use for editing your own videos, including videos you make money from. No copying, sharing,

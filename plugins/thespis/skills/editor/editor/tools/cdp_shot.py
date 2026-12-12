@@ -10,9 +10,9 @@ ap.add_argument('--dark', action='store_true'); ap.add_argument('--light', actio
 ap.add_argument('--mobile', action='store_true', help='phone emulation: iPhone Safari UA, touch, mobile viewport (use --width 390 --height 844 --scale 3)')
 ap.add_argument('--js-wait', type=float, default=1.0, help='seconds to wait after --js before the capture (dismiss a cookie dialog, then a login popup)')
 a = ap.parse_args()
-from kitpaths import CHROME as CH  # noqa: E402
+from kitpaths import CHROME as CH, CHROME_FLAGS  # noqa: E402
 prof = tempfile.mkdtemp(); port = random.randint(9300, 9800)
-p = subprocess.Popen([CH, '--headless=new', f'--remote-debugging-port={port}', f'--user-data-dir={prof}', '--hide-scrollbars', f'--window-size={a.width},{a.height}', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+p = subprocess.Popen([CH, '--headless=new', *CHROME_FLAGS, f'--remote-debugging-port={port}', f'--user-data-dir={prof}', '--hide-scrollbars', f'--window-size={a.width},{a.height}', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 for _ in range(50):
     try: tabs = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json')); break
     except Exception: time.sleep(0.2)

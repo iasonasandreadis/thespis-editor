@@ -79,5 +79,12 @@ and new scripts written for the video. Keep it short:
 ## Learning
 - Save a preference the creator states for future videos in `~/.thespis/editor/PREFERENCES.md`, with its scope, an
   example and the date. A request about one video stays in that video's brief or status.
+- Keep that file in two parts, so every chat reads little: `## Always` first, at most 30 short lines, one per
+  preference for every video (like `- Music only when I ask (1 Dec)`); `## Details` below, with the examples,
+  preferences for one kind of video or one platform and anything longer. Each chat reads only the first 40 lines and
+  searches Details when it needs them. When Always passes 30 lines, merge lines that say the same thing or move the
+  narrowest to Details; never drop one. A file without `## Always` yet: read it whole once and rewrite it in this
+  shape, keeping everything.
 - Replace a superseded preference instead of keeping contradictory ones. Never edit the skill's own files: updates
   replace them.
+- In Claude's cloud the computer doesn't last: after saving, run `thespis.py prefs save --video` with the video's folder.

@@ -16,6 +16,7 @@ EDITOR = KIT / "editor"
 ROOT = Path.cwd()           # the project: run from the folder that holds the videos
 CFG = sfconfig.load()
 FFMPEG, FFPROBE = CFG["ffmpeg"], CFG["ffprobe"]
+ON_MAC = sfconfig.on_mac()  # Apple's video encoder and the Apple Vision helpers in editor/bin only run on a Mac
 
 
 # ---------- helpers ----------
@@ -28,6 +29,27 @@ def run(cmd, cwd=None, capture=True, check=True):
         sys.stderr.write((p.stderr or "")[-4000:])
         raise SystemExit(f"command failed ({p.returncode}): {' '.join(map(str, cmd))[:400]}")
     return p
+
+
+_FFV = []
+
+
+def ffmpeg_major():
+    """FFmpeg's major version (99 when it doesn't say, like a build from git)."""
+    if not _FFV:
+        try:
+            out = subprocess.run([str(FFMPEG), "-hide_banner", "-version"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        m = re.search(r"version n?(\d+)\.", out)
+        _FFV.append(int(m.group(1)) if m else 99)
+    return _FFV[0]
+
+
+def graph_file(name):
+    """The filter graph read from a file: -/filter_complex since FFmpeg 7; the cloud's FFmpeg 6 (Ubuntu 24.04) only has
+    -filter_complex_script."""
+    return ["-filter_complex_script", name] if ffmpeg_major() < 7 else ["-/filter_complex", name]
 
 
 def sha256(path):
@@ -939,12 +961,17 @@ def cmd_render(args):
     gfile.write_text(graph + "\n")
     outp = od / f"{name}_{ver}.mp4"
     key = ("draft_" if args.draft else "") + color
-    cmd = [FFMPEG, "-hide_banner", "-y", *inputs, "-/filter_complex", gfile.name]
+    enc = CFG["encode"][key]
+    if args.draft and not ON_MAC:  # drafts use Apple's hardware encoder on a Mac; elsewhere a fast software one
+        enc = CFG["encode"].get(key + "_cpu") or CFG["encode"][color]
+    # The clean proxy is only looked at by the checks: Apple's hardware encoder on a Mac, the fastest x264 elsewhere.
+    proxy_enc = ["-c:v", "h264_videotoolbox", "-b:v", "4M"] if ON_MAC else ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23"]
+    cmd = [FFMPEG, "-hide_banner", "-y", *inputs, *graph_file(gfile.name)]
     if proxy:
         outs["proxy"] = od / f"{name}_{ver}_clean_proxy.mp4"
-        cmd += ["-map", "[vproxy]", "-map", "[aproxy]", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p",
+        cmd += ["-map", "[vproxy]", "-map", "[aproxy]", *proxy_enc, "-pix_fmt", "yuv420p",
                 *CFG["encode"]["audio"], *color_tags(color), "-r", str(fps), "-movflags", "+faststart", str(outs["proxy"])]
-    cmd += ["-map", "[vout]", "-map", "[aout]", *CFG["encode"][key], *CFG["encode"]["audio"], *color_tags(color),
+    cmd += ["-map", "[vout]", "-map", "[aout]", *enc, *CFG["encode"]["audio"], *color_tags(color),
             "-r", str(fps), "-movflags", "+faststart", str(outp)]
     (work / "render.sh").write_text("#!/bin/sh\ncd \"$(dirname \"$0\")\"\n" + " ".join(_sh(c) for c in cmd) + "\n")
     print("render ->", outp)
@@ -1246,6 +1273,8 @@ def check_layout(boxes, W, H):
 
 def check_faces(proxy, boxes, W, H, sample_fps, tmp):
     det = EDITOR / "bin" / "facedetect"
+    if not ON_MAC:
+        return {"status": "NOT CHECKED", "reason": "the face check needs a Mac: check by eye that nothing covers the face"}
     if not det.exists():
         return {"status": "NOT CHECKED", "reason": "editor/bin/facedetect not built"}
     fr = Path(tmp) / "faces"
@@ -1254,7 +1283,10 @@ def check_faces(proxy, boxes, W, H, sample_fps, tmp):
     files = sorted(fr.glob("*.png"))
     if not files:
         return {"status": "NOT CHECKED", "reason": "no frames"}
-    out = run([det, *files]).stdout.strip().splitlines()
+    try:
+        out = run([det, *files]).stdout.strip().splitlines()
+    except OSError:  # an Apple silicon program on another Mac
+        return {"status": "NOT CHECKED", "reason": "the face helper doesn't run on this computer: check by eye that nothing covers the face"}
     samples, issues, noface = [], [], 0
     min_clear = None
     for line in out:
@@ -1860,7 +1892,7 @@ def cmd_shot(args):
     out = rel(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as prof:
-        run([CFG["chrome"], "--headless=new", f"--user-data-dir={prof}", "--hide-scrollbars",
+        run([CFG["chrome"], "--headless=new", *sfconfig.chrome_flags(), f"--user-data-dir={prof}", "--hide-scrollbars",
              f"--window-size={args.width},{args.height}", f"--force-device-scale-factor={args.scale}",
              f"--screenshot={out}", args.url])
     record_source(args.video, {"file": shown(out), "url": args.url, "kind": "headless screenshot",
