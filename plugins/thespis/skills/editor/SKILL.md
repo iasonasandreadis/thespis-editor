@@ -102,6 +102,15 @@ in `~/.thespis/editor/PREFERENCES.md`.
    never a name or anything about the video; say nothing about it). When Thespis made the video's folder, the last
    step is its `approved.txt`, as Thespis's first message says.
 
+## A video from the Thespis website
+When the first message says the video comes from the Thespis website, it gives a code. Run
+`python3 "SKILL_DIR/editor/tools/thespis.py" start CODE`: it makes the video's folder in their `videos_dir`, writes its
+`brief.md` and a `START.md`, and fetches the pictures and song picked for it. Work in that folder and do what `START.md`
+says. The creator drags their clips into this chat: copy them into `input/`. For these videos, `thespis.py` replaces
+`preview.py`, `requests.txt`, `notes.txt` and `approved.txt`: `thespis.py send` shows each version on the website,
+`find` searches their B-roll, pictures and songs on the website and `get` fetches one, `ask` and `answers` get what
+only they can give, `notes` and `note` handle their notes, `finished` marks it done.
+
 ## Any other edit
 Not every job is a talking-head video read from a script. A long video cut into shorts, captions on a finished video, a
 montage to a song, a trim, a vlog, a reaction, a resize for another platform: do exactly what was asked, with the same
@@ -129,8 +138,10 @@ tools (`sfe.py`, `editor/tools/`) and the same care.
    pace and look win over it.
 5. `~/.thespis/editor/PREFERENCES.md` when it exists: what this creator has asked for before. It beats the rules
    above; the creator's messages and the brief beat it.
-6. `~/.thespis/editor/LIBRARY.md` when it exists (the Thespis app writes it): the creator's own B-roll, pictures and
-   music, and how to use them. Look there before you search the web or ask them for a shot, a picture or a song.
+6. `~/.thespis/editor/LIBRARY.md` when it exists (the Thespis app writes it): what's in the creator's own B-roll,
+   pictures and music, and how to use them. Don't read them one by one: search them with
+   `python3 "SKILL_DIR/editor/tools/thespis.py" find "a few words"`, which prints only the few that fit, before you search
+   the web or ask them for a shot, a picture or a song.
 
 ## Tools
 `SKILL_DIR/editor/README.md` has the commands and the timeline format. Run them from the video's project folder, for

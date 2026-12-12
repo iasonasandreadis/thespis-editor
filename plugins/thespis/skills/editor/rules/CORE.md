@@ -29,8 +29,8 @@
   replacement with the same flaw. If no take is clean, say so and ask instead of rendering.
 - Ask before installing software, using paid services or uploading anything. Never publish.
 - **Files, never the creator's screen.** Never take over their screen, apps or browser (computer use, their Chrome):
-  it looks amateur and it's slow. Everything you need is in files: the video's folder, `~/.thespis/editor/LIBRARY.md`
-  (their B-roll, pictures and music, described, with where each is) and those folders. Web pages: `cdp_shot.py`. A
+  it looks amateur and it's slow. Everything you need is in files: the video's folder, their B-roll, pictures and music
+  (`editor/tools/thespis.py find "a few words"` prints the ones that fit, described, with where each is) and those folders. Web pages: `cdp_shot.py`. A
   screenshot or screen recording only the creator can make (an app of theirs, their phone): ask for it, saying what
   it should show and how long (with Thespis, also as a line in the video's `requests.txt`), and use a fitting picture
   from their library meanwhile.
