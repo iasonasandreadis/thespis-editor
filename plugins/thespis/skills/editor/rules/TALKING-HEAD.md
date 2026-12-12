@@ -9,7 +9,8 @@ The video's brief can override any visual or audio default here.
   on the line that makes the claim: the creator's own screenshot, number or result (the hits measured on 28 Nov all do
   this, and Martin Wang's, @martinwang.mp4, 1 Dec, show it in the first frame: two of his videos' views side by side,
   a viral video next to his own version of it). Only real proof (`rules/CORE.md`, Facts). When the video makes a claim
-  and the clips and pictures hold no proof of it, ask for it once in your notes, and render without it meanwhile.
+  and the clips and pictures hold no proof of it, ask for it once, like a person ("Got a screenshot of that payout? It
+  goes at 0:04."), and render without it meanwhile.
 - **Plain, not busy:** one main shot of the creator, pictures shown plainly, quiet captions. No collages, meme stacks,
   charts or effects around the face, no zoom or shake for its own sake.
 - **Pace is the creator's:** how often something new appears differs by creator. One creator's measured hits (1.5M to
@@ -52,9 +53,9 @@ The video's brief can override any visual or audio default here.
 
 ## Long, unscripted takes: cut words, not just air
 - When there's no script and the talk runs long (a ramble, a story told off the cuff), or the creator asks for a
-  length: propose a tighter cut before building it. Aim for about 60 seconds unless they say otherwise. List every
-  sentence you'd drop with a few words on why (a tangent, a repeat, a line only there to sound smart), and wait for
-  their OK. They can bring any of them back. Every kept sentence stays whole (`rules/CORE.md`, Speech integrity).
+  length: propose a tighter cut before building it. Aim for about 60 seconds unless they say otherwise. Send the
+  sentences you'd drop as a numbered list, one line each: its first words and why in two or three words (tangent,
+  repeat, filler); then ask with AskUserQuestion: Cut them all / Let me pick / Keep everything. They can bring any of them back. Every kept sentence stays whole (`rules/CORE.md`, Speech integrity).
 - With a script, the script decides what's in; drop nothing without asking.
 
 ## No dead space

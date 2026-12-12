@@ -11,12 +11,13 @@
 - **Speech integrity:** keep what the creator actually says. Remove only dead air, stumbles and duplicate takes (and,
   in a long unscripted take, the sentences the creator agreed to drop: `rules/TALKING-HEAD.md`). Every
   kept sentence stays complete with its meaning intact. Never rewrite, correct, replace or remove a unique line because
-  it seems inaccurate: the line stays as spoken and the doubt goes in your notes to the creator.
+  it seems inaccurate: the line stays as spoken; the doubt goes in `status.md`, and in one
+  short line to the creator only if it could embarrass them once posted.
 - **Lines make sense:** never stitch one sentence together from fragments of different takes. Read the output
   transcript for meaning, not only for words.
 - **Captions match the recorded speech** word for word, apart from the swear-word mask. The written script is reference
   only. Flag uncertain words instead of guessing.
-- **Facts:** report doubtful claims to the creator; don't change the video or add corrective text unless asked.
+- **Facts:** mention a doubtful claim to the creator in one short line; don't change the video or add corrective text unless asked.
   Screenshots are genuine and never imply support they don't give. Never invent posts, numbers, receipts or
   endorsements. Keep source URLs; blur private details that aren't the point.
 - **Originals stay untouched.** Output uses the standard HDR→SDR conversion (`editor/config.json` tonemap). No extra
@@ -26,7 +27,8 @@
   online, whatever makes the moment land (the creator's call, 26 Nov); log each one's URL in `sources.json`.
 - **Check every take before using it:** look at each chosen shot for anything the creator would reject (eyes off the
   lens when the moment needs eye contact, blur, a hand or object over the face, a fumbled gesture). Never swap in a
-  replacement with the same flaw. If no take is clean, say so and ask instead of rendering.
+  replacement with the same flaw. If no take is clean, ask like a person instead of rendering: which
+  line and where (like 0:09), and whether to re-film it or use the best one.
 - Ask before installing software, using paid services or uploading anything. Never publish.
 - **Files, never the creator's screen.** Never take over their screen, apps or browser (computer use, their Chrome):
   it looks amateur and it's slow. Everything you need is in files: the video's folder, their B-roll, pictures and music
@@ -37,19 +39,21 @@
 - **Plain words.** Every message, and every short line you write while you work, says what's happening to the video in
   words the creator uses ("Picking the best take of each line"), never the names of tools, commands, file formats or
   measurements (zsh, DTW, ffmpeg, JSON, LUFS, dBTP, checksums). A step that fails gets fixed quietly; mention only what
-  changes their video.
+  changes their video. Keep every message to a TL;DR: at most three short sentences, and ask like a person when you
+  need something (SKILL.md or CLAUDE.md, How you talk).
 
 ## How we work
 1. Read the brief; inspect the clips and tools.
-2. If the brief asks for a plan, propose a short one (hook, takes, cuts, visual beats, audio, open questions) and wait.
+2. If the brief asks for a plan, propose it in at most five short lines (hook, takes, pictures, audio, one
+   open question) and ask "Go?".
    Otherwise make version 1.
 3. Build a reproducible timeline (`edit/timeline.json`). Render each version in a staging folder outside `output/`
    (a copy of the timeline in `work/stage/`, rendered with `--version vN`, the next free number), check it, then
    `sfe.py deliver work/stage/output/vN` moves it into `output/` (it refuses a version whose checks weren't run or
    failed on dead space or flashes). Thespis shows every file that lands in `output/` as a version and measures it once.
    Never move or edit a version's files by hand.
-4. Check cuts, words, fonts, colours, audio, layout and playback yourself before showing anything. Say what was
-   measured and what wasn't checked. Run `sfe.py qa` on every version first: **dead space and flashes must both
+4. Check cuts, words, fonts, colours, audio, layout and playback yourself before showing anything. Write what
+   was measured and what wasn't checked in `status.md`, not in the chat. Run `sfe.py qa` on every version first: **dead space and flashes must both
    pass.** Dead space lists every silent stretch of 0.12 s or more between two words, at a cut or inside a take (also
    in `dead-space.txt`): trim it the way `rules/TALKING-HEAD.md` (No dead space) says, and render again. Flashes lists
    any shot of one or two frames (the talking head between two B-roll clips or pictures): fix that switch and render

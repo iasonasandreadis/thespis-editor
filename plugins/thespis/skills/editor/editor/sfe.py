@@ -1778,7 +1778,28 @@ def cmd_qa(args):
     lines += [f"- **loudness** (measured): {L['integrated_lufs']} LUFS, LRA {L['lra_lu']}, true peak {L['true_peak_dbtp']} dBTP",
               "- **NOT CHECKED**: " + "; ".join(rep["not_checked"]), ""]
     (qd / "report.md").write_text("\n".join(lines))
-    print("\n".join(lines))
+    # Jay, 12 Dec: the editor answers in a TL;DR. The full report stays in qa/report.md; the chat gets only what failed
+    # or needs a look, so there's nothing long to repeat back (the "NOT CHECKED" list fed "I haven't watched it").
+    keys = ("dead_space", "flashes", "words", "pace", "variety", "format", "decode", "fonts", "censor",
+            "audio_untouched", "joins", "loudness", "layout", "faces", "color")
+    bad = [k for k in keys if str(rep[k].get("status", "")).startswith("FAIL")]
+    look = [k for k in keys if str(rep[k].get("status", "")).startswith("WARN")]
+    # A must-pass check that couldn't run (no speech model, music mixed in) is said plainly, never "all pass".
+    skipped = [k for k in ("dead_space", "flashes", "words") if str(rep[k].get("status", "")).startswith("NOT CHECKED")]
+    short = [f"QA {od.name}: " + ("FAIL " + ", ".join(bad) if bad else "nothing failed")
+             + (f" (to look at: {', '.join(look)})" if look else "")
+             + (f" NOT MEASURED: {', '.join(skipped)}" if skipped else "")]
+    short += [f"  {k}: {rep[k].get('reason') or rep[k].get('status')}" for k in skipped]
+    for k in bad + look:
+        r = rep[k]
+        issues = r.get("issues") if isinstance(r.get("issues"), list) else []
+        if k == "joins":
+            issues = [f"join {j['join']} @ {j.get('out_t', '')}s: {i}" for j in r["joins"] for i in j["issues"]]
+        if k == "layout":
+            issues = [f"{b['kind']} {b['label']}: {i}" for b in r["boxes"] for i in b["issues"]]
+        short += [f"  {k}: {i}" for i in issues[:5]] or [f"  {k}: {r.get('reason') or r.get('status')}"]
+    short.append(f"Full report: {qd / 'report.md'}")
+    print("\n".join(short))
 
 
 def video_of(path):
