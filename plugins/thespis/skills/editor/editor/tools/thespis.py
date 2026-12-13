@@ -1004,7 +1004,8 @@ def keep_connect(saved):
 def connect_line(user_code):
     return (f"CODE: {user_code}\n"
             f"To use your Thespis B-roll, songs and pictures here: open Thespis on your phone, go to Settings, tap Connect "
-            f"a Claude chat, type {user_code} and tap Approve. No Thespis account? Say skip.")
+            f"a Claude chat, type {user_code} and tap Approve. No Thespis account? Say skip.\n"
+            f"(Write the line above to the creator now, word for word, as a message of its own, before your next step.)")
 
 
 def connect_post(path, body):

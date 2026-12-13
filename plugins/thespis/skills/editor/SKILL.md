@@ -203,13 +203,16 @@ and `get` fetches one, `ask` and `answers` get what only they can give, `notes` 
 
 No code from Thespis (in Claude's cloud always; on a Mac only without `~/.thespis/editor/LIBRARY.md` or when they ask
 for their Thespis library): run `python3 "${CLAUDE_SKILL_DIR}/editor/tools/thespis.py" connect` once at the start and
-put its line for the creator in your first reply. Set up and transcribe meanwhile; before choosing B-roll or music, run
+write its line for the creator, word for word, as a message of its own straight away, before the next step. Set up
+and transcribe meanwhile; then, before cutting (always, even if you plan no B-roll or music), run
 `python3 "${CLAUDE_SKILL_DIR}/editor/tools/thespis.py" connect --wait --video "<the video's folder>"` (Bash timeout
 600000; at once if already approved). Approved: the folder it prints, clips and all, is now their Thespis video (do
-what its `START.md` says), and every version goes through `thespis.py send` to the Thespis app. The code ran out:
-run `connect` again and give them its new line, once only. They say skip, that second code runs out too, or still no
-Approve after a second wait: edit without their library; in the cloud, say in one line that
-the video can't leave this computer without Thespis.
+what its `START.md` says), and every version goes through `thespis.py send` to the Thespis app. They say skip, or no
+Approve after that one wait: edit without their library. To show the code again, run `connect` again and use the
+line it prints (it makes a new code once the old one ran out); never repeat a code from earlier in the chat. In the
+cloud, a version can't leave this computer without Thespis: when it's ready and they haven't approved, give the new
+line from `connect` and say you'll send it to Thespis once they approve; when they say so, run `connect --wait
+--video` as above, then `thespis.py send`.
 
 ## In a cloud session
 When `CLAUDE_CODE_REMOTE` is `true` (`START.md` says so too), you run in Claude's cloud: a fresh computer that is thrown
