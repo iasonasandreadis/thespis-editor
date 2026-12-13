@@ -15,6 +15,8 @@ Then, with the video's folder after --video (or run from inside it; send and fin
   thespis.py note 2 done v3        marks note 2 done in v3   (or: note 2 not "why, in a few words")
   thespis.py done-asking 1         takes ask 1 off their list (you don't need it any more)
   thespis.py finished output/v3/x.mp4   the version they approved: the video moves to Finished on the website
+  thespis.py wait                  after a version is sent: waits (up to 8 minutes) for the creator in Thespis, and
+                                   prints what they did: It's done on a version (it's approved), or the notes they sent
   thespis.py prefs                 prints the lessons Thespis keeps for this creator (what they asked for before)
   thespis.py prefs save [FILE]     keeps PREFERENCES.md (or FILE) in Thespis, for their next edits (lessons another
                                    chat kept there meanwhile are merged in first)
@@ -56,9 +58,9 @@ CLOUD = sfconfig.cloud()
 PREFS_MAX = 12000  # characters of lessons Thespis keeps
 FINAL_MAX = 2e9    # the full-quality video, at most
 MARK = ".thespis-web.json"
-# The website sends older tools (without find) the whole library in the brief, and tells only tools whose get knows
-# the original to copy (3 and up) to get it; this says these have both.
-AGENT = "thespis-editor/3"
+# The website sends older tools (without find) the whole library in the brief, tells only tools whose get knows the
+# original to copy (3 and up) to get it, and only tools with wait (4 and up) to wait for It's done; these have all three.
+AGENT = "thespis-editor/4"
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|heic)$", re.I)
 
 
@@ -643,8 +645,12 @@ def small_copy(src):
 
 
 def version_number(path):
-    m = re.search(r"(?:^|[/_\-.])v(\d+)(?=[/_\-.]|$)", str(path), re.I)
-    return int(m.group(1)) if m else 0
+    """The version a render is: its output/vN folder, else the last "vN" in its path. Never the first: a video called
+    "Why the V8 is dying" has a folder "012-why-the-v8-is-dying", and its v2 must not be sent or finished as v8."""
+    s = str(path)
+    m = re.search(r"(?:^|[/\\])output[/\\]v(\d+)(?=[/\\])", s, re.I)
+    found = [m.group(1)] if m else re.findall(r"(?:^|[/_\-.])v(\d+)(?=[/_\-.]|$)", s, re.I)
+    return int(found[-1]) if found else 0
 
 
 def send(path):
@@ -978,6 +984,57 @@ def prefs(args):
     print(text or "No lessons kept in Thespis yet.")
 
 
+# ---------- wait: the creator's It's done and notes in Thespis reach this chat ----------
+WAIT = 480  # seconds wait waits for the creator (one Bash call has ten minutes)
+
+
+def render_of(folder, n):
+    """The render of version n in this video's folder (output/vN): the newest video there, one named vN first."""
+    d = folder / "output" / f"v{n}"
+    found = sorted((p for p in d.glob("*") if p.is_file() and p.suffix.lower() in (".mp4", ".mov", ".m4v")),
+                   key=lambda p: p.stat().st_mtime, reverse=True) if d.is_dir() else []
+    named = [p for p in found if version_number(p.name) == n]
+    return (named or found or [None])[0]
+
+
+def wait():
+    """After a version is sent: asks Thespis every few seconds (up to 8 minutes) whether the creator tapped It's done on
+    a version, or sent notes, there. Thespis knows meanwhile that this chat is waiting, so It's done needs nothing more
+    from them. Prints what came, or that nothing did."""
+    folder, mark = find_mark()
+    server, code = mark.get("server") or SERVER, mark["code"]
+    every = max(0.2, float(os.environ.get("THESPIS_WAIT_EVERY") or 4))
+    end = time.time() + float(os.environ.get("THESPIS_WAIT") or WAIT)
+    while True:
+        last = time.time() + every >= end
+        r = call(server, code, "GET", "wait", query={"last": "1"} if last else None, quiet=True)
+        if r is None:  # a website without wait: they say approved here, as before
+            print("Thespis can't pass on It's done yet: end your turn with one short line. They'll tell you here.")
+            return
+        n = int(r.get("finish") or 0)
+        # Notes they sent that this chat hasn't read with notes yet (sent while it worked, too).
+        new = [int(x) for x in r.get("notes") or []]
+        if (n or new) and not last:
+            call(server, code, "GET", "wait", query={"last": "1"}, quiet=True)  # not waiting any more
+        if n:
+            src = render_of(folder, n)
+            path = str(src) if src else str(folder / "output" / f"v{n}" / "<its render>.mp4")
+            print(f"The creator tapped It's done on v{n} in Thespis: v{n} is approved. Finish it now, as for any approved "
+                  f"version, and as the last step run: thespis.py finished \"{path}\" (it sends the full-quality video to Thespis).")
+            return
+        if new:
+            got = call(server, code, "GET", "notes")
+            lines = [f"{x['n']}. {x['ver'] or 'v?'} {clock(x['t'])} {x['text']}" for x in got.get("notes") or [] if x["n"] in new]
+            print(f"The creator sent {'a note' if len(lines) == 1 else f'{len(lines)} notes'} in Thespis:\n" + "\n".join(lines)
+                  + "\nDo them all in the next version, then mark each with: thespis.py note <number> done vN (or: note <number> not \"why\").")
+            return
+        if last:
+            print("Nothing from the creator in Thespis yet. End your turn with one short line: when they tap It's done or "
+                  "send notes later, Thespis opens this chat for them.")
+            return
+        time.sleep(every)
+
+
 # ---------- connect: a chat the creator started themselves reaches their Thespis account ----------
 CONNECT_WAIT = 480  # seconds connect --wait waits for Approve (one Bash call has ten minutes)
 
@@ -1140,6 +1197,8 @@ def main(argv):
         done_asking(rest[0])
     elif cmd == "finished":
         finished(rest[0] if rest else None)
+    elif cmd == "wait":
+        wait()
     elif cmd == "prefs":
         prefs(rest)
     else:

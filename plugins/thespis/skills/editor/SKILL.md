@@ -199,7 +199,8 @@ render's full path instead). Clips they picked in Thespis come with `thespis.py 
 `input/`. For these videos, `thespis.py` replaces `preview.py`, `requests.txt`, `notes.txt` and `approved.txt`:
 `thespis.py send` shows each version on the website, `find` searches their B-roll, pictures and songs on the website
 and `get` fetches one, `ask` and `answers` get what only they can give, `notes` and `note` handle their notes,
-`finished` marks it done.
+`finished` marks it done, and `wait`, after each version, waits for their It's done or notes in Thespis (`START.md`
+says when).
 
 No code from Thespis (in Claude's cloud always; on a Mac only without `~/.thespis/editor/LIBRARY.md` or when they ask
 for their Thespis library): run `python3 "${CLAUDE_SKILL_DIR}/editor/tools/thespis.py" connect` once at the start and
@@ -230,7 +231,7 @@ away later, and the creator is likely on their phone and new to Claude. Then:
   - I'm your editor: I cut your clips right here while you wait.
   - Each version shows up in the Thespis app: watch it there.
   - Tell me what to change here, or leave notes on the video in Thespis.
-  - Say "approved" when it's right: the full video goes to Thespis, and I remember what you liked.
+  - When it's right, tap It's done in Thespis (or say "approved" here): the full video goes there, and I remember what you liked.
 - If a tool says Claude can't reach Thespis, send the creator its two lines exactly, wait for "done", run it again.
   Still blocked after that: tell them in one line to start a new chat (a new chat gets the change). If it says
   Thespis didn't answer, run it again straight away; tell them only if it keeps failing.
@@ -239,8 +240,10 @@ away later, and the creator is likely on their phone and new to Claude. Then:
   No code in the first message (a chat connected with `connect`): run `thespis.py connect` again.
 - Lessons: after saving them in `~/.thespis/editor/PREFERENCES.md`, run `thespis.py prefs save --video "<the video's folder>"`,
   so Thespis keeps them for the next edit (lessons another chat kept meanwhile stay too).
-- Approved: `thespis.py finished "<the video's folder>/output/vN/<file>.mp4"` marks it Finished, then uploads the
-  full-quality video to Thespis (there is no `finished_dir` here). Copying a video: `thespis.py get original` puts the original in
+- Approved (they say so here, or `thespis.py wait` says they tapped It's done in Thespis): `thespis.py finished
+  "<the video's folder>/output/vN/<file>.mp4"` marks it Finished, then uploads the full-quality video to Thespis (there
+  is no `finished_dir` here). Already finished (It's done reached you first, then they also said it here): say so in
+  one line, don't do it twice. Copying a video: `thespis.py get original` puts the original in
   `reference/`.
 
 ## Any other edit
