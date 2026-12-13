@@ -8,9 +8,11 @@
                                               save the creator's answers (where their videos live, where finished
                                               videos go, whether to make pictures with their ChatGPT account)
     python3 editor/setup.py --cloud [--code CODE]
-                                              Linux, and Claude's cloud (thespis.py start runs it there by itself):
-                                              installs FFmpeg (apt), whisper.cpp (PyPI) and the speech model (from
-                                              Thespis with the edit's code, checked against its sha256), asking nothing
+                                              Linux, and Claude's cloud (thespis.py start runs it there by itself; a
+                                              chat with no code from Thespis runs it first): installs FFmpeg (apt),
+                                              whisper.cpp and OpenCV (ready-made builds from PyPI, never built here)
+                                              and the speech model (from Thespis, checked against its sha256; Hugging
+                                              Face only when Thespis doesn't have it), asking nothing
 
 On a Mac it never installs anything itself: it prints the one command to run, and the creator (or Claude, after they
 say yes) runs it. Standard-library Python only.
@@ -48,11 +50,18 @@ APP_TOOLS = [Path(a) / "Contents" / "Resources" / "tools" / "bin" for a in ("/Ap
 ON_MAC = sfconfig.on_mac()
 CLOUD = sfconfig.cloud()
 SERVER = os.environ.get("THESPIS_SERVER", "https://mcp.getthespis.com").rstrip("/")
-# Off a Mac, whisper-cli is whisper.cpp from PyPI (manylinux wheels; built from its source where there's no wheel),
-# run by editor/tools/whisper_cli.py, which takes whisper-cli's flags and writes its JSON.
+# Off a Mac, whisper-cli is whisper.cpp from PyPI, run by editor/tools/whisper_cli.py, which takes whisper-cli's flags
+# and writes its JSON. Only a ready-made build (a wheel), never built from its source here: 1.5.1 has them for Python
+# 3.9 to 3.15 on Linux x86_64 and aarch64 (PyPI, 13 Dec 2026).
 PYWHISPER = "pywhispercpp==1.5.1"
+WHEEL_PYTHONS = ((3, 9), (3, 15))
+WHEEL_MACHINES = ("x86_64", "amd64", "aarch64", "arm64")
 WHISPER_DIR = MINE / "whisper"
 WHISPER_CLI = MINE / "bin" / "whisper-cli"
+# The kit's other Python packages in the cloud (pip --target): OpenCV, for the face check off a Mac.
+PY_DIR = MINE / "py"
+OPENCV = "opencv-python-headless>=4.8,<5"
+ONLY_WHEELS = "--only-binary=:all:"
 
 
 def can_draw(ff):
@@ -268,8 +277,29 @@ class Problem(Exception):
     """Why the cloud setup stopped, in a few plain words (Claude reads it)."""
 
 
+class Blocked(Problem):
+    """The cloud's network rules refused Thespis or its file storage: the creator adds both to the allowed domains."""
+
+
 def say(msg):
     print(msg, flush=True)
+
+
+def detail(text):
+    """What a failed install said, kept in cloud-setup.log for whoever looks into it (never pasted in the chat)."""
+    try:
+        MINE.mkdir(parents=True, exist_ok=True)
+        with open(MINE / "cloud-setup.log", "a") as f:
+            f.write(text.rstrip() + "\n")
+    except OSError:
+        pass
+
+
+def refused(e):
+    """Claude's cloud refusing the address (its proxy's own 403 or 407, or the tunnel refused), not a hiccup."""
+    if isinstance(e, urllib.error.HTTPError):
+        return bool((e.headers or {}).get("x-deny-reason")) or e.code == 407
+    return bool(sfconfig.NETWORK_REFUSAL.search(str(getattr(e, "reason", e))))
 
 
 set_state = sfconfig.set_setup_state  # cloud-setup.json: running, ready or failed; the tools wait on it
@@ -289,29 +319,51 @@ def install_ffmpeg():
         if r.returncode != 0 and re.search(r"permission denied|are you root", r.stderr, re.I) and shutil.which("sudo"):
             r = subprocess.run(["sudo", "-n", *cmd], env=env, capture_output=True, text=True, timeout=900)
         if r.returncode != 0:
-            print(r.stderr[-2000:], flush=True)
+            detail(r.stderr[-2000:])
             raise Problem("FFmpeg didn't install (apt-get " + args[0] + " failed)")
     if not find_ffmpeg()[0]:
         raise Problem("the FFmpeg that installed can't draw captions (it has no libass or zscale)")
 
 
+def pip_tries(target, package):
+    """pip, then uv when it's here: ready-made builds only, so nothing is ever compiled on this computer."""
+    tries = [[sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-input", ONLY_WHEELS,
+              "--target", str(target), package]]
+    if shutil.which("uv"):
+        tries.append(["uv", "pip", "install", "--quiet", "--only-binary", ":all:", "--target", str(target), "--python",
+                      sys.executable, package])
+    return tries
+
+
+def no_wheel():
+    v = "%d.%d" % sys.version_info[:2]
+    return f"the speech-to-text has no ready-made build for Python {v} on {platform.machine() or 'this computer'}, and the editor never builds it itself"
+
+
 def install_whisper():
     if find_whisper():
         return
+    if not (WHEEL_PYTHONS[0] <= sys.version_info[:2] <= WHEEL_PYTHONS[1] and platform.machine().lower() in WHEEL_MACHINES):
+        raise Problem(no_wheel())
     say("Installing the speech-to-text …")
     target, new = WHISPER_DIR / "py", WHISPER_DIR / "py.new"
     shutil.rmtree(new, ignore_errors=True)
     WHISPER_DIR.mkdir(parents=True, exist_ok=True)
-    tries = [[sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-input", "--target", str(new), PYWHISPER]]
-    if shutil.which("uv"):
-        tries.append(["uv", "pip", "install", "--quiet", "--target", str(new), "--python", sys.executable, PYWHISPER])
-    for cmd in tries:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    errors = ""
+    for cmd in pip_tries(new, PYWHISPER):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+        except (OSError, subprocess.SubprocessError) as e:
+            errors += f"{e}\n"
+            continue
         if r.returncode == 0:
             break
-        print(r.stderr[-2000:], flush=True)
+        errors += r.stderr
+        detail(r.stderr[-2000:])
         shutil.rmtree(new, ignore_errors=True)
     else:
+        if re.search(r"no matching distribution|could not find a version|no solution found", errors, re.I):
+            raise Problem(no_wheel())
         raise Problem("the speech-to-text didn't install from PyPI")
     shutil.rmtree(target, ignore_errors=True)
     new.replace(target)
@@ -324,6 +376,25 @@ def install_whisper():
     WHISPER_CLI.chmod(0o755)
     if not find_whisper():
         raise Problem("the speech-to-text installed but doesn't start")
+
+
+def install_opencv():
+    """OpenCV, for the face check off a Mac, into ~/.thespis/editor/py: a ready-made build only. It never stops the
+    setup: without it the face check says NOT CHECKED. A note when it didn't install, None when it's there."""
+    if (PY_DIR / "cv2").is_dir():
+        return None
+    say("Installing the face check …")
+    PY_DIR.mkdir(parents=True, exist_ok=True)
+    for cmd in pip_tries(PY_DIR, OPENCV):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+        except (OSError, subprocess.SubprocessError) as e:
+            detail(str(e))
+            continue
+        if r.returncode == 0 and (PY_DIR / "cv2").is_dir():
+            return None
+        detail(r.stderr[-2000:])
+    return "The face check (OpenCV) didn't install: faces are checked by eye."
 
 
 def opener(req, timeout=60):
@@ -340,29 +411,38 @@ def opener(req, timeout=60):
         return urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
 
 
+BUSY = "busy"  # model_link: Thespis said it was asked too often from this address
+
+
 def model_link(code, server):
-    """Where Thespis keeps the speech model (a signed link, its size and sha256), or None if it isn't there yet."""
-    if not code:
-        return None
-    req = urllib.request.Request(f"{server}/v1/web/edit/{urllib.parse.quote(code)}/tools", headers={"user-agent": "thespis-editor/2"})
+    """Where Thespis keeps the speech model (a signed link, its size and sha256), None if it isn't there yet, or BUSY.
+    With the edit's code, that edit's own address; with none (a chat not started from Thespis), the public one."""
+    path = f"/v1/web/edit/{urllib.parse.quote(code)}/tools" if code else "/v1/editor/tools"
+    req = urllib.request.Request(server + path, headers={"user-agent": "thespis-editor/2"})
     try:
         with opener(req) as r:
             m = json.loads(r.read() or b"{}").get("model") or {}
     except urllib.error.HTTPError as e:
-        if e.code == 404:
+        if refused(e):
+            raise Blocked(f"Claude can't reach Thespis ({e.code}): add {urllib.parse.urlparse(server).hostname} and {sfconfig.STORAGE_DOMAIN} to this chat's allowed domains")
+        if e.code == 404:  # not there yet: the last resort below
             return None
+        if e.code == 429:  # asked for too often from here (Claude's cloud chats share a few addresses): the same, said so
+            return BUSY
         raise Problem(f"Thespis didn't give the speech model ({e.code})")
     except (urllib.error.URLError, OSError) as e:
-        if sfconfig.NETWORK_REFUSAL.search(str(getattr(e, "reason", e))):
-            raise Problem(f"Claude can't reach Thespis ({getattr(e, 'reason', e)}): add {urllib.parse.urlparse(server).hostname} to this chat's allowed domains")
-        raise Problem(f"Thespis didn't answer ({getattr(e, 'reason', e)}): try again in a minute")
+        if refused(e):
+            raise Blocked(f"Claude can't reach Thespis ({getattr(e, 'reason', e)}): add {urllib.parse.urlparse(server).hostname} and {sfconfig.STORAGE_DOMAIN} to this chat's allowed domains")
+        raise Problem(f"Thespis didn't answer ({getattr(e, 'reason', e)}): run the setup again straight away")
     if not m.get("url"):
         return None
     url = m["url"] if re.match(r"^https?://", m["url"]) else server + m["url"]
     return {"url": url, "sha256": (m.get("sha256") or "").lower() or None, "size": int(m.get("size") or 0) or None}
 
 
-def fetch_model(url, sha256=None, size=None):
+def fetch_model(url, sha256=None, size=None, failed="the speech model didn't download", storage=None):
+    """Downloads the model, kept only when it's whole and its sha256 matches. storage: Thespis's address, when url is
+    its file storage (refused there: the creator adds both to the allowed domains)."""
     dest = MINE / "models" / MODEL_NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -384,7 +464,9 @@ def fetch_model(url, sha256=None, size=None):
             raise OSError("it isn't the right file (its sha256 doesn't match)")
     except Exception as e:  # noqa: BLE001 - said plainly, and no half file is left
         part.unlink(missing_ok=True)
-        raise Problem(f"the speech model didn't download: {getattr(e, 'reason', e)}")
+        if storage and refused(e):
+            raise Blocked(f"Claude can't reach Thespis's file storage: add {urllib.parse.urlparse(storage).hostname} and {sfconfig.STORAGE_DOMAIN} to this chat's allowed domains")
+        raise Problem(f"{failed}: {getattr(e, 'reason', e)}")
     part.replace(dest)
     if sha256:
         dest.with_name(dest.name + ".ok").write_text(json.dumps({"sha256": sha256, "size": got}) + "\n")
@@ -395,16 +477,17 @@ def install_model(code, server):
     if find_model():
         return
     link = model_link(code, server)
-    if link:
-        fetch_model(link["url"], link["sha256"], link["size"])
+    if link and link != BUSY:
+        fetch_model(link["url"], link["sha256"], link["size"], storage=server)
         return
-    try:  # not on Thespis yet: where the Mac gets it, if this computer may reach it
-        fetch_model(MODEL_URL)
-    except Problem:
-        raise Problem("the speech model isn't on Thespis yet, and its usual download can't be reached from here")
-    if not find_model():
-        (MINE / "models" / MODEL_NAME).unlink(missing_ok=True)
-        raise Problem("the speech model that downloaded is too small to be the right one")
+    # Not on Thespis yet, or Thespis busy: the last resort is where a Mac gets it, Hugging Face, if this chat may reach
+    # it (checked against the same sha256). Not reached either: said as it is.
+    if link == BUSY:
+        say("Thespis is busy: downloading the speech model from Hugging Face instead.")
+        fetch_model(MODEL_URL, MODEL_SHA256, failed="Thespis is busy and the speech model didn't download from Hugging Face either (run the setup again in a few minutes)")
+        return
+    say("The speech model isn't on Thespis yet: downloading it from Hugging Face instead.")
+    fetch_model(MODEL_URL, MODEL_SHA256, failed="the speech model isn't on Thespis yet, and it didn't download from Hugging Face either")
 
 
 def speech_works(problems):
@@ -453,35 +536,44 @@ def cloud_setup(code=None, server=None):
     st = sfconfig.setup_state()
     code = code or st.get("code")
     server = (server or st.get("server") or SERVER).rstrip("/")
-    set_state("running", pid=os.getpid(), code=code, server=server, message="")
-    problems = []
+    set_state("running", pid=os.getpid(), code=code, server=server, message="", blocked=False)
+    problems, blocked = [], []
 
     def model():
         try:
             install_model(code, server)
+        except Blocked as e:
+            blocked.append(str(e))
         except Problem as e:
             problems.append(str(e))
+        except Exception as e:  # noqa: BLE001 - anything else still ends the setup with a reason
+            problems.append(f"the speech model didn't download: {e}")
 
     t = threading.Thread(target=model)
     t.start()
+    face = None
     try:
         install_ffmpeg()
         install_whisper()
+        face = install_opencv()
     except Problem as e:
         problems.append(str(e))
     except Exception as e:  # noqa: BLE001 - anything else still ends the setup with a reason
         problems.append(f"setup stopped: {e}")
     t.join()
+    problems = blocked + problems
     if not problems:
         speech_works(problems)
     default_videos_dir()
     found, missing, steps, notes = check()
+    if face:
+        notes.append(face)
     where = save(found)
     if problems or missing:
-        set_state("failed", message="; ".join(problems) or ", ".join(missing))
+        set_state("failed", message="; ".join(problems) or ", ".join(missing), blocked=bool(blocked))
     else:
-        set_state("ready", message="")
-    return found, missing, steps, notes, where, problems
+        set_state("ready", message="", blocked=False)
+    return found, missing, steps, notes, where, problems, bool(blocked)
 
 
 def main():
@@ -498,14 +590,24 @@ def main():
     if a.videos or a.finished or a.images:
         save_choices(a)
     if a.cloud:
-        found, missing, steps, notes, where, problems = cloud_setup(a.code, a.server)
+        if ON_MAC:
+            sys.exit(f"This sets up Linux and Claude's cloud. On a Mac, run: python3 {Path(__file__).resolve()} --json")
+        st = sfconfig.setup_state()
+        if st.get("state") == "running" and st.get("pid") != os.getpid() and sfconfig.alive(st.get("pid")):
+            # thespis.py start is installing them already: wait for that one (it says when it's done) instead.
+            say("The editing tools are already installing: waiting for them.")
+            sfconfig.wait_for_setup()
+        found, missing, steps, notes, where, problems, blocked = cloud_setup(a.code, a.server)
         ok = not (problems or missing)
+        fix = sfconfig.network_fix(urllib.parse.urlparse(sfconfig.setup_state().get("server") or SERVER).hostname) if blocked else None
         if a.json:
             print(json.dumps({"ready": ok, "found": found, "missing": missing, "problems": problems, "notes": notes,
-                              "config": str(where)}, indent=2))
+                              "config": str(where), **({"blocked": True, "fix": fix} if blocked else {})}, indent=2))
+        elif fix:
+            print(fix)
         else:
             print("Ready to edit." if ok else "Not ready: " + "; ".join(problems or missing))
-        sys.exit(0 if ok else 1)
+        sys.exit(0 if ok else 3 if blocked else 1)
     if a.download_model and not find_model():
         download_model()
     found, missing, steps, notes = check()

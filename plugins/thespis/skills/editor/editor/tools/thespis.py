@@ -20,6 +20,11 @@ Then, with the video's folder after --video (or run from inside it; send and fin
                                    chat kept there meanwhile are merged in first)
   thespis.py get original          when copying a video: the original, into reference/
   for example: thespis.py answers --video "~/Movies/Thespis/004-my-morning"
+A chat with no code from Thespis connects to the creator's account instead:
+  thespis.py connect               prints a short code and a line for the creator: they approve it in the Thespis app
+  thespis.py connect --wait        waits for their Approve (up to 8 minutes), then does what start does with the
+                                   video Thespis made for this chat; with --video, that folder becomes the video
+                                   (one outside videos_dir: its input/ and edit/ are copied into a new one there)
 find also works in a video from the Thespis Mac app: it searches the library.json Thespis keeps next to config.json.
 (In /editor on a computer that also has videos from the website, find without a video's folder asks for --video.)
 In Claude's cloud (CLAUDE_CODE_REMOTE=true), start also sets this computer up by itself (setup.py --cloud, in the
@@ -31,6 +36,7 @@ editor keeps for the creator's account (prefs reads and saves them)."""
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -80,10 +86,11 @@ def host_of(url):
 
 
 def blocked(host):
-    """In Claude's cloud, a host this chat isn't allowed to reach: the fix, in two lines for the creator. (The menu is the
-    one Claude's docs give for a running cloud session on claude.ai/code; on the iPhone it isn't checked yet.)"""
-    fail("Claude can't reach Thespis yet.\n"
-         f"Tap ⋯ next to this chat's title, then Edit environment, then Network access: add {host} under Allowed domains, save, and say done.", 3)
+    """In Claude's cloud, a host this chat isn't allowed to reach: the fix, in two lines for the creator. Thespis and its
+    file storage always go in together (every file comes and goes through the storage)."""
+    if host.endswith(sfconfig.STORAGE_DOMAIN.lstrip("*")):
+        host = host_of(SERVER)
+    fail(sfconfig.network_fix(host), 3)
 
 
 def answer_of(e):
@@ -200,7 +207,7 @@ def through(make, url, timeout=120, again=True):
                 pause(n)
                 continue
             if e.code in RETRY_CODES:
-                fail(f"Thespis didn't answer ({e.code}). Run this again in a minute.", 4)
+                fail(f"Thespis didn't answer ({e.code}). Run this again straight away.", 4)
             raise
         except (urllib.error.URLError, OSError) as e:
             if not CLOUD:
@@ -212,14 +219,15 @@ def through(make, url, timeout=120, again=True):
                 continue
             if not reached(host) and unreachable(e):
                 blocked(host)
-            fail(f"Thespis didn't answer ({why(e)}). Run this again in a minute.", 4)
+            fail(f"Thespis didn't answer ({why(e)}). Run this again straight away.", 4)
         note_reached(host)
         return r
 
 
-def call(server, code, method, action, body=None, query=None, quiet=False, again=None):
+def call(server, code, method, action, body=None, query=None, quiet=False, again=None, refused=None):
     """One call to the website. quiet: an address an older website doesn't have yet gives None instead of stopping.
-    again: safe to send twice (every GET; a POST only when it says so)."""
+    again: safe to send twice (every GET; a POST only when it says so). refused: called first when Thespis itself says
+    404 (the code ran out, or its video was deleted)."""
     url = f"{server}/v1/web/edit/{urllib.parse.quote(code)}/{action}"
     if query:
         url += "?" + urllib.parse.urlencode(query)
@@ -232,6 +240,8 @@ def call(server, code, method, action, body=None, query=None, quiet=False, again
         msg, text = answer_of(e)
         if quiet:
             return None
+        if refused and e.code == 404 and msg is not None:
+            refused()
         fail(msg or f"The Thespis website said {e.code}.")
     except (urllib.error.URLError, OSError) as e:
         fail(f"Couldn't reach the Thespis website ({getattr(e, 'reason', e)}). Check the internet connection and try again.")
@@ -264,7 +274,7 @@ def download(server, url, to):
             if n < tries():
                 pause(n)
                 continue
-            fail(f"Thespis didn't answer ({why(e)}). Run this again in a minute.", 4)
+            fail(f"Thespis didn't answer ({why(e)}). Run this again straight away.", 4)
         break
     tmp.replace(to)
     return to
@@ -307,6 +317,9 @@ def try_mark(start=None):
                 return d, json.loads(m.read_text())
             except ValueError:
                 break
+    moved = copied_into(here)
+    if moved:
+        return moved
     if os.environ.get("THESPIS_CODE"):
         return Path(os.getcwd()), {"code": os.environ["THESPIS_CODE"], "server": SERVER}
     if CLOUD and not start and not VIDEO:
@@ -326,20 +339,51 @@ def marked_videos():
         return []
 
 
+def copied_into(here):
+    """The video a folder outside videos_dir was copied into when it connected (its mark says "from"), or None."""
+    for d in marked_videos():
+        try:
+            m = json.loads((d / MARK).read_text())
+        except (OSError, ValueError):
+            continue
+        if m.get("from") == str(here):
+            return d, m
+    return None
+
+
 def replaced():
     """Claude's cloud threw the computer away (a chat left for a while): the video's folder went with it."""
     fail("This computer was replaced, so the video's folder is gone. Run thespis.py start again with the code from "
          "the first message (from any folder), then get the clips with thespis.py answers.", 5)
 
 
+def not_connected():
+    """No code from Thespis in this chat and no video from it here: a chat the creator started themselves."""
+    fail("This chat isn't connected to Thespis. Run thespis.py connect to use your library, or carry on without it.", 7)
+
+
+def no_video(given, other):
+    """No Thespis video where the command looked. A folder that's gone, in the cloud with no video left: the computer was
+    replaced. In the cloud with no folder named and no video here: either, only the first message tells. A folder
+    that's there but isn't one, or no Thespis video on this computer at all: not connected. Otherwise (videos from
+    Thespis here, none named): which one."""
+    if CLOUD and given and not Path(given).expanduser().exists() and not marked_videos():
+        replaced()
+    if CLOUD and not given and not marked_videos():
+        fail("No Thespis video on this computer. If the first message has a Thespis code, this computer was replaced: run "
+             "thespis.py start with that code again (from any folder), then thespis.py answers. If not, run thespis.py "
+             "connect to use your library, or carry on without it.", 7)
+    if given or not marked_videos():
+        not_connected()
+    fail(other)
+
+
 def find_mark(start=None):
     got = try_mark(start)
     if got:
         return got
-    if CLOUD and not marked_videos():
-        replaced()
-    fail("This isn't a video from the Thespis website or app: add --video and the video's folder (the one "
-         "`thespis.py start` printed), like: thespis.py notes --video \"/path/to/004-my-video\"")
+    no_video(start or VIDEO, "This isn't a video from the Thespis website or app: add --video and the video's folder (the "
+             "one `thespis.py start` printed), like: thespis.py notes --video \"/path/to/004-my-video\"")
 
 
 def prefs_path():
@@ -369,13 +413,7 @@ def setup_in_background(code, server):
         return True
     if st.get("state") == "running" and sfconfig.alive(st.get("pid")):
         return False
-    log = config_path().parent / "cloud-setup.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    setup = Path(__file__).resolve().parent.parent / "setup.py"
-    with open(log, "ab") as out:
-        proc = subprocess.Popen([sys.executable, str(setup), "--cloud", "--code", code, "--server", server], stdout=out,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-    sfconfig.set_setup_state("running", pid=proc.pid, code=code, server=server, message="")
+    sfconfig.start_setup(code, server)
     return False
 
 
@@ -469,29 +507,82 @@ def slug(title):
     return "-".join(s.split("-")[:5])[:40]
 
 
-def start(code):
+def other_video(folder, code):
+    """A folder that is already another Thespis video."""
+    try:
+        return json.loads((folder / MARK).read_text()).get("code") != code
+    except (OSError, ValueError):
+        return False
+
+
+def adoptable(here, root):
+    """A folder the editor already works in may become the video's folder only inside videos_dir (never videos_dir
+    itself, the home folder or a git checkout): the video's code goes in it, and must never be committed or shared."""
+    try:
+        here, root = here.resolve(), root.resolve()
+    except OSError:
+        return False
+    return here.is_dir() and root in here.parents and here != Path.home().resolve() and not (here / ".git").exists()
+
+
+def bring_work(here, folder):
+    """The editor's work so far, from a folder that can't be the video's: its input/ (the clips, linked where they can
+    be, so they take no more room) and edit/, copied into the video's folder. The old folder stays as it was."""
+    if not here.is_dir() or (here / MARK).exists() or here.resolve() == Path.home().resolve():
+        return []
+    got = []
+    for sub in ("input", "edit"):
+        src, dst = here / sub, folder / sub
+        if not src.is_dir() or dst.exists():
+            continue
+
+        def put(a, b, link=sub == "input"):
+            if link:
+                try:
+                    os.link(a, b)
+                    return b
+                except OSError:
+                    pass
+            return shutil.copy2(a, b)
+        shutil.copytree(src, dst, copy_function=put)
+        got.append(f"{sub}/")
+    return got
+
+
+def start(code, into=None, refused=None):
+    """into: a folder the editor already works in (connect --wait --video): inside videos_dir it becomes this video's
+    folder; anywhere else its clips and work are copied into a new one. refused: called when Thespis refuses the code."""
     root = videos_dir()
     if not root and CLOUD:
         root = cloud_videos_dir()
     if not root:
         fail("Do the first-time setup first (where to keep videos), then run this again.", 2)
     # In the cloud, Thespis keeps this chat's id, so the app's Open in Claude comes back to this chat.
-    info = call(SERVER, code, "GET", "start", query={"session": os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")} if CLOUD else None)
+    info = call(SERVER, code, "GET", "start", query={"session": os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")} if CLOUD else None, refused=refused)
     ready = setup_in_background(code, SERVER) if CLOUD else True
     name = info["number"] + (f"-{slug(info.get('title'))}" if slug(info.get("title")) else "")
-    folder = root / name
+    here = Path(os.path.abspath(os.path.expanduser(into))) if into else None  # as the editor wrote it
+    adopted = bool(here and adoptable(here, root) and not other_video(here, code))
+    if adopted:
+        folder = here
+    else:
+        folder = root / name
     # The same video started again keeps its folder; another video with the same name gets its own.
     n = 2
-    while folder.exists() and (folder / MARK).is_file() and json.loads((folder / MARK).read_text()).get("code") != code:
+    while folder.exists() and (other_video(folder, code) or (folder / ".git").exists()):
         folder = root / f"{name}-{n}"
         n += 1
     # Not started on this computer before (a new chat, or a cloud computer that replaced the last one).
     fresh = not (folder / "START.md").is_file()
+    folder.mkdir(parents=True, exist_ok=True)
+    brought = bring_work(here, folder) if here and not adopted else []
     for sub in ("input", "pictures", "broll", "music", "output", "edit"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
-    # Where it started, when the website says (finished.py counts it as from the website or the iPhone app).
+    # Where it started, when the website says (finished.py counts it as from the website or the iPhone app). The folder
+    # the editor named, when it couldn't be this one: the tools still find this video from there.
     src = {"src": info["src"]} if info.get("src") in ("website", "iphone") else {}
-    (folder / MARK).write_text(json.dumps({"code": code, "server": SERVER, "number": info["number"], **src}))
+    came = {"from": str(here.resolve())} if here and not adopted and here.resolve() not in (Path.home().resolve(), folder.resolve()) else {}
+    (folder / MARK).write_text(json.dumps({"code": code, "server": SERVER, "number": info["number"], **src, **came}))
     (folder / "brief.md").write_text(info.get("brief") or "")
     got = []
     for p in info.get("pictures") or []:
@@ -511,7 +602,7 @@ def start(code):
         cloud_md = 'This chat runs in Claude\'s cloud: follow "In a cloud session" in the skill.\n'
         if not ready:
             cloud_md += ("The editing tools are installing (about 2 minutes). Meanwhile get the clips and read the brief; "
-                         "a tool that says they're still installing: run it again a minute later.\n")
+                         "a tool that says they're still installing: run it again straight away.\n")
         # Thespis says firstTime for every start of the account's first edit: the guide goes only into the first
         # START.md for it, before any version (a computer that replaced one mid-edit doesn't show it again).
         if info.get("firstTime") and fresh and not info.get("versions"):
@@ -520,6 +611,9 @@ def start(code):
             cloud_md += f"What they asked for in earlier edits: {prefs_path()}\n"
         cloud_md += "\n"
     start_md = cloud_md + (info.get("note") or "").strip() + "\n\n"
+    if here and not adopted:
+        start_md += (f"Carry on in this video's folder, not {here} (a video's folder is always in {root})."
+                     + (f" Copied from there: {', '.join(brought)}." if brought else "") + "\n")
     start_md += f"This video's folder: {folder}\nIts brief: brief.md (the script, how to edit it, and the creator's B-roll, pictures and songs).\n"
     if got:
         start_md += "Already here: " + ", ".join(got) + "\n"
@@ -696,9 +790,9 @@ def libraries():
 def find(query):
     libs = libraries()
     if not libs:
-        if CLOUD and not marked_videos():
-            replaced()
-        fail("There's no library to search here: add --video and the video's folder.")
+        if in_app_folder() and not CLOUD:  # the Thespis Mac app's own folder: its library, not a connection, is missing
+            fail("There's no library to search here: add --video and the video's folder.")
+        no_video(VIDEO, "There's no library to search here: add --video and the video's folder.")
     query = (query or "").strip().strip("\"'")
     want = words(query)
     groups = []  # (heading, lines) for each kind in each library
@@ -884,6 +978,133 @@ def prefs(args):
     print(text or "No lessons kept in Thespis yet.")
 
 
+# ---------- connect: a chat the creator started themselves reaches their Thespis account ----------
+CONNECT_WAIT = 480  # seconds connect --wait waits for Approve (one Bash call has ten minutes)
+
+
+def connect_path():
+    return config_path().parent / "connect.json"
+
+
+def connect_saved():
+    try:
+        return json.loads(connect_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_connect(saved):
+    connect_path().parent.mkdir(parents=True, exist_ok=True)
+    tmp = connect_path().with_name("connect.json.tmp")
+    tmp.write_text(json.dumps(saved))
+    os.chmod(tmp, 0o600)  # its secret fetches this chat's code once: for this user only
+    tmp.replace(connect_path())
+
+
+def connect_line(user_code):
+    return (f"CODE: {user_code}\n"
+            f"To use your Thespis B-roll, songs and pictures here: open Thespis on your phone, go to Settings, tap Connect "
+            f"a Claude chat, type {user_code} and tap Approve. No Thespis account? Say skip.")
+
+
+def connect_post(path, body):
+    """POST to Thespis outside any video (no code yet). Its answer, or its HTTPError for the caller to read."""
+    url = SERVER + path
+    data = json.dumps(body).encode()
+    make = lambda: urllib.request.Request(url, data=data, method="POST", headers={"content-type": "application/json", "user-agent": AGENT})  # noqa: E731
+    with through(make, url, timeout=60) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def connect():
+    """A short code for the creator to approve in the Thespis app. The one already waiting, while it lasts."""
+    saved = connect_saved()
+    if saved.get("code"):  # approved, and the video not made here yet
+        return connect_done(saved)
+    if saved.get("userCode") and float(saved.get("expires") or 0) > time.time() + 60:
+        print(connect_line(saved["userCode"]))
+        return
+    try:
+        r = connect_post("/v1/web/connect", {})
+    except urllib.error.HTTPError as e:
+        fail(answer_of(e)[0] or f"Thespis said {e.code}.")
+    except (urllib.error.URLError, OSError) as e:
+        fail(f"Couldn't reach Thespis ({why(e)}). Check the internet connection and try again.")
+    if not r.get("userCode") or not r.get("secret"):
+        fail("Thespis didn't give a code. Run thespis.py connect again.")
+    keep_connect({"secret": r["secret"], "userCode": r["userCode"], "expires": time.time() + float(r.get("expiresIn") or 600),
+                  "interval": float(r.get("interval") or 3)})
+    print(connect_line(r["userCode"]))
+
+
+def connect_gone(msg):
+    connect_path().unlink(missing_ok=True)
+    fail(msg)
+
+
+def connect_wait():
+    """Polls until the creator approves (up to 8 minutes), then makes the video's folder as start does."""
+    saved = connect_saved()
+    if not saved:
+        got = try_mark()
+        if got:  # approved already (connect.json goes once the video's folder is made)
+            asked = Path(os.path.abspath(os.path.expanduser(VIDEO))) if VIDEO else None
+            print(asked if asked and asked.resolve() == got[0] else got[0])
+            print("This chat is connected to Thespis: carry on with this video's folder.")
+            return
+        fail("No Thespis code is waiting. Run thespis.py connect first.")
+    if saved.get("code"):
+        return connect_done(saved)
+    gone = "That code ran out. Run thespis.py connect again for a new one."
+    every = float(os.environ.get("THESPIS_CONNECT_INTERVAL") or saved.get("interval") or 3)
+    began = time.time()
+    end = began + float(os.environ.get("THESPIS_CONNECT_WAIT") or CONNECT_WAIT)
+    beat = float(os.environ.get("THESPIS_CONNECT_BEAT") or 60)
+    said, misses, url = -1, 0, SERVER + "/v1/web/connect/poll"
+    data = json.dumps({"secret": saved.get("secret", "")}).encode()
+    # Thespis alone says when the code ran out (404): one approved in time waits there for this chat a while longer than
+    # the code's own 10 minutes, as the editor may be busy setting up and transcribing first.
+    while True:
+        try:
+            with _open(urllib.request.Request(url, data=data, method="POST", headers={"content-type": "application/json", "user-agent": AGENT}), timeout=30) as r:
+                got = json.loads(r.read() or b"{}")
+            misses = 0
+        except urllib.error.HTTPError as e:
+            if CLOUD and ((e.headers or {}).get("x-deny-reason") or e.code == 407):
+                blocked(host_of(url))
+            if e.code == 404:  # ran out, or Thespis says why not (a deleted video, a blocked account)
+                connect_gone(answer_of(e)[0] or gone)
+            if e.code not in RETRY_CODES:
+                fail(answer_of(e)[0] or f"Thespis said {e.code}.")
+            got, misses, miss = {"pending": True}, misses + 1, str(e.code)
+        except (urllib.error.URLError, OSError) as e:
+            if CLOUD and REFUSAL.search(why(e)):
+                blocked(host_of(url))
+            got, misses, miss = {"pending": True}, misses + 1, why(e)
+        if misses >= 10:  # half a minute without an answer: not a hiccup
+            fail(f"Thespis didn't answer ({miss}). Run thespis.py connect --wait again straight away.", 4)
+        if got.get("code"):
+            saved["code"] = got["code"]
+            keep_connect(saved)  # kept until the folder is made: a hiccup there loses nothing
+            return connect_done(saved)
+        now = time.time()
+        if now >= end:
+            fail("Not approved yet. Run thespis.py connect --wait again to keep waiting, or carry on without the library.", 6)
+        if int((now - began) // beat) > said:
+            said = int((now - began) // beat)
+            print("Waiting for Approve in Thespis...", flush=True)
+        time.sleep(every)
+
+
+def connect_done(saved):
+    """Approved: exactly what start does, with the code Thespis gave this chat (into the --video folder, when given).
+    Thespis refusing that code (its 404, it said why): the next connect starts over. Anything else (not getting
+    through, a passing error): kept for next time."""
+    forget = lambda: connect_path().unlink(missing_ok=True)  # noqa: E731
+    start(saved["code"], into=VIDEO, refused=forget)
+    forget()
+
+
 def main(argv):
     global VIDEO
     argv = list(argv)
@@ -898,6 +1119,8 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
     if cmd == "start" and rest:
         start(rest[0])
+    elif cmd == "connect":
+        connect_wait() if "--wait" in rest else connect()
     elif cmd == "send" and rest:
         send(rest[0])
     elif cmd == "find":

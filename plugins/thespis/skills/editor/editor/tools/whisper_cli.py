@@ -7,7 +7,8 @@ this file, so sfe.py and the tools call it exactly as they call whisper-cli on a
                 [-of OUT] [--prompt TEXT]
 Each input gets OUT.json (or a.wav.json), written like whisper-cli's -ojf: segments with their offsets in ms and every
 token with its text, offsets, id, p and t_dtw. Settings follow whisper-cli's defaults (beam search of 5, best of 5,
-fallback by 0.2, 4 threads at most), so the words and their times match what the editor gets on a Mac.
+fallback by 0.2, 4 threads at most), so the words and their times match what the editor gets on a Mac. In Claude's
+cloud (CLAUDE_CODE_REMOTE=true) the computer is the editor's alone, so it uses every core.
 `whisper-cli --check` says whether whisper.cpp loads here; `whisper-cli --check -m MODEL` also loads the model and hears
 one second of silence with it (setup.py --cloud runs both).
 
@@ -64,8 +65,14 @@ FLAGS = {
 }
 
 
+def default_threads():
+    """whisper-cli's: 4 at most. In Claude's cloud, every core: the speech-to-text was the slowest step there."""
+    cores = os.cpu_count() or 4
+    return cores if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else min(4, cores)
+
+
 def parse(argv):
-    o = {"files": [], "out": [], "model": "models/ggml-base.en.bin", "language": "en", "threads": min(4, os.cpu_count() or 4),
+    o = {"files": [], "out": [], "model": "models/ggml-base.en.bin", "language": "en", "threads": default_threads(),
          "audio_ctx": 0, "max_len": 0, "beam_size": 5, "best_of": 5, "max_context": -1, "word_thold": 0.01,
          "temperature": 0.0, "temperature_inc": 0.2, "offset_ms": 0, "duration_ms": 0, "dtw": "", "prompt": ""}
     i = 0

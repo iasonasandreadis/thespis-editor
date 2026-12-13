@@ -36,6 +36,8 @@ Your video is edited on your Mac. Your clips are only read, never uploaded, move
   pictures and song you added there (and the ones it picks from your library), and uploads a small copy of each
   version so you can watch it there. It also reads your notes, and tells Thespis what it needs from you and which
   version you approved. More: getthespis.com/privacy.
+- In a chat with no video from Thespis, it may ask Thespis for a short code (nothing about you or your video is sent).
+  Only after you approve that code in the Thespis iPhone app does the chat work like a video started there.
 - It runs FFmpeg, whisper.cpp and its own Python tools (in this folder) on your clips, on your Mac.
 - The first time, after you say yes, it downloads the speech model from Hugging Face
   (huggingface.co/ggerganov/whisper.cpp).

@@ -16,13 +16,13 @@ python3 editor/sfe.py inspect videos/001/input/*.MOV --save videos/001/edit/medi
 python3 editor/sfe.py transcribe videos/001/input/IMG_0001.MOV --out videos/001/edit/words_A.json --lang en   # needs a whisper model
 #   -> words_A.md: readable transcript with word indices for the paper edit. Phrase edges come from the audio
 #      envelope; inner word times are approximate. Pass --prompt "names, jargon" to help spelling
-#   write videos/001/edit/timeline.json (schema below); propose the plan; wait for approval
+#   write videos/001/edit/timeline.json (schema below), then make version 1 straight away (a plan first only when asked)
 python3 editor/sfe.py captions videos/001/edit/timeline.json            # auto 2–3-word phrases from kept words; then hand-edit items
 python3 editor/tools/pointing.py videos/001/edit/timeline.json         # once the cut is final: every spot they point at, with a picture box
 python3 editor/tools/scenes.py videos/001/edit/scenes.json --out videos/001/assets/anim   # drawn figures, covers popping in, a calendar
 cp videos/001/edit/timeline.json videos/001/work/stage/timeline.json           # build each version in a staging folder
 python3 editor/sfe.py render videos/001/work/stage/timeline.json --version v1    # the render and its clean proxy, in one pass
-python3 editor/sfe.py qa videos/001/work/stage/timeline.json videos/001/work/stage/output/v1/001_v1.mp4
+python3 editor/sfe.py qa videos/001/work/stage/timeline.json videos/001/work/stage/output/v1/001_v1.mp4   # exit 0: ready; exit 1: NOT READY (a must-pass check failed or wasn't measured)
 python3 editor/sfe.py deliver videos/001/work/stage/output/v1           # into output/, where Thespis shows it (checks must pass)
 ```
 `--draft` renders with the Mac's hardware encoder (faster, larger files) for a test. A full render of a 2-minute video

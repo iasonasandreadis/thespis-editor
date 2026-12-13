@@ -58,15 +58,17 @@
    in `dead-space.txt`): trim it the way `rules/TALKING-HEAD.md` (No dead space) says, and render again. Flashes lists
    any shot of one or two frames (the talking head between two B-roll clips or pictures): fix that switch and render
    again. A version that fails either is never shown; if a gap can't go without cutting into a word, say which one and
-   why. Then go through what qa lists under words (an extra word at a cut fails: listen and start the line on its
+   why. qa exits 1, its first line `NOT READY:`, when a must-pass check (dead space, flashes, words, the face check)
+   failed or wasn't measured: that version isn't shown either (only in a video nobody speaks in may dead space and
+   words stay not measured). Then go through what qa lists under words (an extra word at a cut fails: listen and start the line on its
    first word), pace (stretches of only the face) and variety (B-roll used before), and fix what applies.
 5. Keep `status.md` in the video's folder current (decisions, versions, what's left), so a new chat can carry on.
 
 ## Speed (the creator waits for every version)
 Video 035 took two and a half hours for three versions: 13 full renders, 10 minutes waiting on speech recognition,
 and new scripts written for the video. Keep it short:
-- Start the transcription first and look at the clips while it runs. Run one speech job at a time (two at once slow
-  each other down).
+- Start the transcription first and look at the clips while it runs (in Claude's cloud, one step at a time, in the
+  foreground). Run one speech job at a time (two at once slow each other down).
 - Use the kit's tools and don't write new ones for a video: `take_pieces.py`, `piece_words.py`, `utterances.py` (each
   hears every piece alone, in one run), `pointing.py` (where they point), `trim_joins.py` (dead space), `anim_lib.js`
   (drawn figures, books, a calendar), `sfe.py deliver`. Change a tool only when it can't do what this video needs.

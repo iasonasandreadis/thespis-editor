@@ -197,9 +197,9 @@ the little pauses inside a take. What he approved:
   timeline. Keep what you make in `~/.thespis/editor/sfx/` and look there before making another. The first time,
   Earshot isn't installed: ask the creator once whether to add it (a one-time download of about 350 MB), and on their
   yes run `python3 editor/tools/make_sound.py setup`.
-- Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one with
-  lyrics under speech (check by transcribing the track in chunks), about 10 dB under the voice, no ducking under
-  continuous speech, energetic only when asked. Never covering words. Not by default.
+- Music, when asked: one of the creator's own songs (their library in Thespis, or the song they name), never one you
+  compose or synthesize, never one with lyrics under speech (check by transcribing the track in chunks), about 10 dB
+  under the voice, no ducking under continuous speech, energetic only when asked. Never covering words. Not by default.
 - The music never stops dead: fade it out over the last second or so, and check the final seconds by ear. When the
   creator names a moment for the drop (a button press, a reveal), the beat drop lands exactly on it (Jay, 21 Nov: "the
   sound cuts like on the last seconds… the beat drop has to be exactly when I press the button").

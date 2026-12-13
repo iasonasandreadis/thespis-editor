@@ -152,6 +152,12 @@ def cmd_inspect(args):
 
 # ---------- transcription ----------
 
+def speech_model():
+    """This computer's speech model file, or None when it isn't there."""
+    m = CFG.get("whisper_model")
+    return sfconfig.kit_path(m) if m and sfconfig.kit_path(m).exists() else None
+
+
 def transcribe(media, out_json, model=None, lang="auto", prompt=None):
     model = model or CFG.get("whisper_model")
     if not model or not sfconfig.kit_path(model).exists():
@@ -1271,12 +1277,41 @@ def check_layout(boxes, W, H):
     return res
 
 
+# Kit Python packages in Claude's cloud (pip --target by setup.py --cloud): OpenCV for the face check.
+PY_DIR = sfconfig.user_config_path().parent / "py"
+# A face check this computer can't do: said in the chat and listed for a look, but it doesn't stop a version (qa).
+FACE_NEEDS_MAC = "the face check needs a Mac: check by eye that nothing covers the face"
+FACE_NOT_BUILT = "editor/bin/facedetect not built"
+FACE_WONT_RUN = "the face helper doesn't run on this computer: check by eye that nothing covers the face"
+FACE_CV_BROKEN = "OpenCV is here but its face finder didn't load: check by eye that nothing covers the face"
+FACE_NOT_HERE = (FACE_NEEDS_MAC, FACE_NOT_BUILT, FACE_WONT_RUN, FACE_CV_BROKEN)
+FACE_NO_FACE = "NOT CHECKED (no face detected)"
+
+
+def opencv_here():
+    """Whether OpenCV is installed for this Python: in ~/.thespis/editor/py (setup.py --cloud) or where Python looks.
+    Only looks for it: the face helper loads it in its own process."""
+    import importlib.machinery
+    return importlib.machinery.PathFinder.find_spec("cv2", [str(PY_DIR), *sys.path]) is not None
+
+
 def check_faces(proxy, boxes, W, H, sample_fps, tmp):
-    det = EDITOR / "bin" / "facedetect"
-    if not ON_MAC:
-        return {"status": "NOT CHECKED", "reason": "the face check needs a Mac: check by eye that nothing covers the face"}
-    if not det.exists():
-        return {"status": "NOT CHECKED", "reason": "editor/bin/facedetect not built"}
+    """Nothing on screen covers the eyes, on the clean proxy's frames. The faces come from Apple Vision on a Mac
+    (editor/bin/facedetect) and from OpenCV's face finder elsewhere (editor/tools/facedetect_cv.py, Claude's cloud),
+    which print the same lines."""
+    env = None
+    if ON_MAC:
+        det = EDITOR / "bin" / "facedetect"
+        if not det.exists():
+            return {"status": "NOT CHECKED", "reason": FACE_NOT_BUILT}
+        cmd, method = [det], "Apple Vision"
+    else:
+        if not opencv_here():
+            return {"status": "NOT CHECKED", "reason": FACE_NEEDS_MAC}
+        cmd, method = [sys.executable, EDITOR / "tools" / "facedetect_cv.py"], "OpenCV's face finder"
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(x for x in (str(PY_DIR), os.environ.get("PYTHONPATH")) if x)}
+    if not proxy or not Path(proxy).exists():
+        return {"status": "NOT CHECKED", "reason": "no clean proxy"}
     fr = Path(tmp) / "faces"
     fr.mkdir()
     run([FFMPEG, "-v", "error", "-i", proxy, "-vf", f"fps={sample_fps}", str(fr / "%05d.png")])
@@ -1284,13 +1319,21 @@ def check_faces(proxy, boxes, W, H, sample_fps, tmp):
     if not files:
         return {"status": "NOT CHECKED", "reason": "no frames"}
     try:
-        out = run([det, *files]).stdout.strip().splitlines()
+        p = subprocess.run([str(c) for c in [*cmd, *files]], env=env, capture_output=True, text=True)
     except OSError:  # an Apple silicon program on another Mac
-        return {"status": "NOT CHECKED", "reason": "the face helper doesn't run on this computer: check by eye that nothing covers the face"}
+        return {"status": "NOT CHECKED", "reason": FACE_WONT_RUN}
+    if p.returncode == 3 and not ON_MAC:  # OpenCV that won't load, or one without its face finder (OpenCV 5)
+        return {"status": "NOT CHECKED", "reason": FACE_CV_BROKEN}
+    if p.returncode != 0:
+        last = (p.stderr or "").strip().splitlines()[-1:] or ["no reason given"]
+        return {"status": "NOT CHECKED", "reason": f"the face finder stopped ({last[0][:200]})"}
+    # a frame it couldn't read has no size: left out
+    out = [d for d in (json.loads(x) for x in p.stdout.strip().splitlines() if x.strip()) if d.get("w") and d.get("h")]
+    if not out:
+        return {"status": "NOT CHECKED", "reason": "the face finder couldn't read the frames"}
     samples, issues, noface = [], [], 0
     min_clear = None
-    for line in out:
-        d = json.loads(line)
+    for d in out:
         t = (int(Path(d["file"]).stem) - 1) / sample_fps
         sx, sy = W / d["w"], H / d["h"]
         faces = d.get("faces", [])
@@ -1311,9 +1354,9 @@ def check_faces(proxy, boxes, W, H, sample_fps, tmp):
             if covers_eyes:
                 issues.append(f"FAIL t={t:.2f}s {kind} '{label}' overlaps eyes (eye band y={eye_top:.0f}-{eye_bot:.0f})")
         samples.append(t)
-    status = "FAIL" if issues else "NOT CHECKED (no face detected)" if noface == len(out) else \
+    status = "FAIL" if issues else FACE_NO_FACE if noface == len(out) else \
         "PASS (sampled)" if noface == 0 else "WARN (face missing in some samples)"
-    return {"status": status, "method": f"Apple Vision on clean proxy sampled at {sample_fps} fps",
+    return {"status": status, "method": f"{method} on clean proxy sampled at {sample_fps} fps",
             "samples": len(out), "frames_without_face": noface, "min_overlay_clearance_above_eyes_px":
                 None if min_clear is None else round(min_clear), "issues": issues[:50]}
 
@@ -1635,9 +1678,14 @@ def check_dead_space(tl, out_path, proxy, version_dir, tmp, segs=None):
         if tl.get("music") or tl.get("sfx"):
             return {"status": "NOT CHECKED", "reason": "music/SFX mixed in and no clean proxy"}
         media = out_path
-    if not CFG.get("whisper_model"):
-        return {"status": "NOT CHECKED", "reason": "no speech model configured"}
-    words = transcribe(media, Path(tmp) / "dead_space_words.json")["words"]
+    # editor/config.json always names a model, so what matters is whether the file is here (setup not run, or its
+    # download not finished): not measured, said plainly, instead of qa stopping halfway.
+    if not speech_model():
+        return {"status": "NOT CHECKED", "reason": "no speech model on this computer (the editor's setup gets it)"}
+    try:
+        words = transcribe(media, Path(tmp) / "dead_space_words.json")["words"]
+    except (OSError, SystemExit) as e:  # the speech-to-text missing or failing: its own error is printed above
+        return {"status": "NOT CHECKED", "reason": f"the speech-to-text didn't run ({str(e)[:160]})"}
     env = pcm_env(media, sr=16000, win_ms=int(DEAD_STEP * 1000))
     hiss = pcm_env(media, sr=32000, win_ms=int(DEAD_STEP * 1000), highpass=3500)
     gaps = find_gaps(env, words, hiss=hiss)
@@ -1681,6 +1729,8 @@ def check_flashes(out_path, fps):
 
 
 def cmd_qa(args):
+    """Checks a render; writes qa/report.json and qa/report.md and prints a short summary. Exits 1, with a first line
+    "NOT READY: …", when a must-pass check (MUST_PASS) failed or couldn't be measured; 0 when the version is ready."""
     tl = load_json(rel(args.timeline))
     od = Path(rel(args.render)).resolve().parent
     meta = load_json(od / "render_meta.json")
@@ -1762,12 +1812,13 @@ def cmd_qa(args):
                 c["issues"].append(f"caption box y={cy}-{cy + ch} within {gap} px of / overlapping overlay {o['label'].split('/')[-2] if '/' in o['label'] else o['label']} (y={oy}-{oy + oh})")
     rep["layout"] = {"status": "FAIL" if any(b["issues"] for b in lay) else "PASS", "boxes": lay}
     with tempfile.TemporaryDirectory() as td:
-        proxy = meta.get("clean_proxy")
-        rep["faces"] = check_faces(proxy, boxes, W, H, args.face_fps, td) if proxy else \
-            {"status": "NOT CHECKED", "reason": "no clean proxy"}
+        rep["faces"] = check_faces(meta.get("clean_proxy"), boxes, W, H, args.face_fps, td)
         rep["color"] = check_color(tl, segs, out_path, meta, td, W, H)
-        if heard is None and args.retranscribe:
-            heard = transcribe(out_path, Path(td) / "re.json")["words"]
+        if heard is None and args.retranscribe and speech_model():
+            try:
+                heard = transcribe(out_path, Path(td) / "re.json")["words"]
+            except (OSError, SystemExit):  # words then say NOT CHECKED, and qa says not ready
+                heard = None
         rep["words"] = check_words(tl, segs, heard, words_by_src)
     rep["color"]["comparison_stills"] = comparison_sheet(tl, segs, out_path, meta, qd / "stills", W, H)
     rep["color"]["note"] = ("Numeric drift check. Stills show encoded signal values and are not tone-mapped HDR "
@@ -1787,8 +1838,11 @@ def cmd_qa(args):
     rep["removed_words"] = removed
     rep["not_checked"] = ["subjective cut feel and syllable integrity by ear", "caption spelling vs actual speech by ear",
                           "phone playback / CapCut import", "platform UI on each app", "factual claims and evidence"]
+    nr = not_ready(rep)
+    rep["ready"], rep["not_ready"] = not nr, nr
     save_json(qd / "report.json", rep)
-    lines = [f"# QA report {od.name}", "", f"Render: `{out_path}`", ""]
+    lines = [f"# QA report {od.name}", "", f"Render: `{out_path}`", "",
+             "Ready: yes" if not nr else "Ready: NO, " + ", ".join(nr), ""]
     for key in ("dead_space", "flashes", "words", "pace", "variety", "format", "decode", "fonts", "censor",
                 "audio_untouched", "joins", "loudness", "layout", "faces", "color"):
         r = rep[key]
@@ -1816,11 +1870,14 @@ def cmd_qa(args):
             "audio_untouched", "joins", "loudness", "layout", "faces", "color")
     bad = [k for k in keys if str(rep[k].get("status", "")).startswith("FAIL")]
     look = [k for k in keys if str(rep[k].get("status", "")).startswith("WARN")]
-    # A must-pass check that couldn't run (no speech model, music mixed in) is said plainly, never "all pass".
-    skipped = [k for k in ("dead_space", "flashes", "words") if str(rep[k].get("status", "")).startswith("NOT CHECKED")]
+    # A must-pass check that couldn't run (no speech model, music mixed in) is said plainly, never "all pass". So is a
+    # face check this computer can't do, though that one alone doesn't stop the version.
+    skipped = [k for k in MUST_PASS if str(rep[k].get("status", "")).startswith("NOT CHECKED")]
     short = [f"QA {od.name}: " + ("FAIL " + ", ".join(bad) if bad else "nothing failed")
              + (f" (to look at: {', '.join(look)})" if look else "")
              + (f" NOT MEASURED: {', '.join(skipped)}" if skipped else "")]
+    if nr:  # CL10: the first line says it isn't ready, and qa exits 1, so nothing reads it as a pass
+        short.insert(0, "NOT READY: " + ", ".join(nr))
     short += [f"  {k}: {rep[k].get('reason') or rep[k].get('status')}" for k in skipped]
     for k in bad + look:
         r = rep[k]
@@ -1832,6 +1889,30 @@ def cmd_qa(args):
         short += [f"  {k}: {i}" for i in issues[:5]] or [f"  {k}: {r.get('reason') or r.get('status')}"]
     short.append(f"Full report: {qd / 'report.md'}")
     print("\n".join(short))
+    if nr:
+        raise SystemExit(1)
+
+
+# The checks a version must pass before anyone sees it (CL10: the same in Claude's cloud as on a Mac). The face check
+# counts wherever a face finder runs; one this computer can't do, or frames with no face in them, is listed instead.
+MUST_PASS = ("dead_space", "flashes", "words", "faces")
+PLAIN = {"dead_space": "dead space", "flashes": "flashes", "words": "words", "faces": "face check"}
+
+
+def not_ready(rep):
+    """What keeps a version from being shown, in plain words ("dead space failed", "words not checked"): a must-pass
+    check that failed or wasn't measured. Empty when it's ready."""
+    out = []
+    for k in MUST_PASS:
+        r = rep.get(k) or {}
+        s = str(r.get("status") or "")
+        if s.startswith("FAIL"):
+            out.append(f"{PLAIN[k]} failed")
+        elif not s or s.startswith("NOT CHECKED"):
+            if k == "faces" and (s == FACE_NO_FACE or r.get("reason") in FACE_NOT_HERE):
+                continue
+            out.append(f"{PLAIN[k]} not checked")
+    return out
 
 
 def video_of(path):
