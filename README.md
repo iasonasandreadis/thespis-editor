@@ -1,10 +1,16 @@
 # Thespis editor
 
-A free video editor for Claude. Give it your raw clips and it edits your short-form video (TikTok, Reels, YouTube
+A free video editor for ChatGPT and Claude. Give it your raw clips and it edits your short-form video (TikTok, Reels, YouTube
 Shorts) like a human editor: it cuts every pause and stumble, picks your clean takes, adds captions, a hook title,
 pictures and B-roll, and follows editing rules learned from 205 viral videos.
 
-## What you need
+## Edit from an iPhone
+
+Open the [mobile editing guide](https://getthespis.com/guide) and choose ChatGPT (Codex Cloud) or Claude (Code).
+Use your own account with cloud access. Plan limits apply. The tools run in the cloud on selected footage.
+You can use the free editor while waiting for Thespis. With the app, start in Edit and review versions there.
+
+## Optional desktop setup for existing Claude users
 - A Mac (Apple silicon recommended).
 - A paid Claude plan, and Claude Code: the Code tab in the Claude app, or Claude Code in Terminal.
 - About 1.6 GB free for the speech model, downloaded on first use after you say yes.

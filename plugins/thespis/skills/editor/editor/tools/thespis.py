@@ -560,7 +560,10 @@ def start(code, into=None, refused=None):
     if not root:
         fail("Do the first-time setup first (where to keep videos), then run this again.", 2)
     # In the cloud, Thespis keeps this chat's id, so the app's Open in Claude comes back to this chat.
-    info = call(SERVER, code, "GET", "start", query={"session": os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")} if CLOUD else None, refused=refused)
+    query = {"session": os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")} if CLOUD else None
+    if sfconfig.mobile_cloud():
+        query = {"provider": "codex"}
+    info = call(SERVER, code, "GET", "start", query=query, refused=refused)
     ready = setup_in_background(code, SERVER) if CLOUD else True
     name = info["number"] + (f"-{slug(info.get('title'))}" if slug(info.get("title")) else "")
     here = Path(os.path.abspath(os.path.expanduser(into))) if into else None  # as the editor wrote it
@@ -624,6 +627,10 @@ def start(code, into=None, refused=None):
     start_md += ("The tools above are thespis.py in this skill's editor/tools folder. Run them from any folder with this "
                  f"video's folder after --video, like: thespis.py answers --video \"{folder}\" (send and finished take "
                  "the render's full path instead). Write full paths everywhere, never cd.\n")
+    if sfconfig.mobile_cloud():
+        start_md = start_md.replace(cloud_md, "Use editor/MOBILE.md for this cloud task.\n" +
+                                    (f"Preferences: {prefs_path()}\n" if lessons else ""), 1)
+        start_md = start_md.replace("thespis.py", "mobile.py").replace("editor/tools folder", "editor folder")
     (folder / "START.md").write_text(start_md)
     print(folder)
     print(start_md)
@@ -672,6 +679,7 @@ def send(path):
     except OSError:
         pass
     print(f"v{r['n']} is on the Thespis website for the creator to watch.")
+    return int(r["n"])
 
 
 def put(server, target, path, size):
@@ -927,7 +935,7 @@ def done_asking(n):
     print(f"Ask {n} is off the list.")
 
 
-def upload_final(server, code, src, n):
+def upload_final(server, code, src, n, require_approval=False):
     """In the cloud the approved render would go with the computer: Thespis keeps it, full quality, with the version
     that's already Finished. True when it's there; False when it's too big, or the website only keeps small copies (an
     older one: it may also refuse one this big), or didn't take it."""
@@ -939,7 +947,10 @@ def upload_final(server, code, src, n):
     if not target or "/final/" not in str(target.get("key") or ""):
         return False
     put(server, target, src, size)
-    r = call(server, code, "POST", "finished", {"n": n, "finalKey": target["key"]}, quiet=True, again=True)
+    body = {"n": n, "finalKey": target["key"]}
+    if require_approval:
+        body["requireApproval"] = True
+    r = call(server, code, "POST", "finished", body, quiet=True, again=True)
     if not (r and r.get("final")):
         print("The full-quality video didn't reach Thespis: only its small copy is there.", file=sys.stderr)
         return False
@@ -1059,9 +1070,10 @@ def keep_connect(saved):
 
 
 def connect_line(user_code):
+    chat = "an editor chat" if sfconfig.mobile_cloud() else "a Claude chat"
     return (f"CODE: {user_code}\n"
             f"To use your Thespis B-roll, songs and pictures here: open Thespis on your phone, go to Settings, tap Connect "
-            f"a Claude chat, type {user_code} and tap Approve. No Thespis account? Say skip.\n"
+            f"{chat}, type {user_code} and tap Approve. No Thespis account? Say skip.\n"
             f"(Write the line above to the creator now, word for word, as a message of its own, before your next step.)")
 
 

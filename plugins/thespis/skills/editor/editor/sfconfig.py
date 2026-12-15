@@ -27,9 +27,12 @@ def on_mac():
     return system() == "Darwin"
 
 
+def mobile_cloud():
+    return os.environ.get("THESPIS_MOBILE_CLOUD") == "1"
+
+
 def cloud():
-    """A Claude Code session in Claude's cloud: a fresh Linux computer, thrown away later (set only there)."""
-    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+    return mobile_cloud() or os.environ.get("CLAUDE_CODE_REMOTE") == "true"
 
 
 def chrome_flags():
@@ -53,6 +56,9 @@ STORAGE_DOMAIN = "*.r2.cloudflarestorage.com"
 def network_fix(server_host=None):
     """The two lines for the creator when Claude's cloud blocks Thespis or its storage. (The menu is the one Claude's
     docs give for a running cloud session on claude.ai/code; on the iPhone it isn't checked yet.)"""
+    if mobile_cloud():
+        return (f"This cloud task needs access to {server_host or SERVER_DOMAIN} and {STORAGE_DOMAIN}. "
+                "Check the network settings for the environment or choose another editor in Thespis.")
     return ("Claude can't reach Thespis yet.\n"
             "Tap ⋯ next to this chat's title, then Edit environment, then Network access: add "
             f"{server_host or SERVER_DOMAIN} and {STORAGE_DOMAIN} under Allowed domains (one per line), save, and say done.")
